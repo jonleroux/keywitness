@@ -89,7 +89,8 @@ test("the whole journey, and what the buyer is and is not told", async () => {
   const token = tokenOf(made);
 
   const opened = await t.call({ action: "open", token });
-  assert.deepEqual(Object.keys(opened.out).sort(), ["completed", "consented", "dealerName", "done", "firstName", "ok"]);
+  assert.deepEqual(Object.keys(opened.out).sort(), ["completed", "consented", "dealerName", "done", "firstName", "lenderName", "ok"]);
+  assert.equal(opened.out.lenderName, "");
   assert.equal(opened.out.dealerName, "Alton Motors");
   assert.equal(opened.out.firstName, "Jane");
 
@@ -130,6 +131,13 @@ test("the whole journey, and what the buyer is and is not told", async () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].verdict, "pass");
   assert.equal(rows[0].token, undefined);
+});
+
+test("a demonstration can be given in a lender's name", async () => {
+  const t = setup();
+  const made = (await t.staff(Object.assign({}, DEAL, { lenderName: "  Example   Bank " }))).out.check;
+  assert.equal(made.lenderName, "Example Bank");
+  assert.equal((await t.call({ action: "open", token: tokenOf(made) })).out.lenderName, "Example Bank");
 });
 
 test("links expire, can be switched off, and bad tokens are refused", async () => {

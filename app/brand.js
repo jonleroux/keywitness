@@ -5,6 +5,11 @@
 //   product      the name shown to staff, and to the buyer when there is no logo
 //   company      who the buyer is dealing with. It appears in the consent statement and
 //                the final confirmations, so it should be the client's trading name
+//   demoLender   true on a demonstration site only. It adds a "Lender's name" box to the
+//                new check form, so a demo can be given in the name of whoever is
+//                watching it. That name then stands in for `company` on the buyer's
+//                page for that one check. A client's own site leaves this false: there
+//                the lender is always the client, and is set once, above.
 //   helpline     a phone number the buyer can call if they get stuck. Leave it empty and
 //                every mention of calling for help disappears
 //   logo         path to a logo for light backgrounds, e.g. "/assets/client-logo.png"
@@ -17,6 +22,7 @@
 window.BRAND = {
   product: "KeyWitness",
   company: "KeyWitness Demo",
+  demoLender: true,
   helpline: "",
   logo: "",
   logoInverse: "",

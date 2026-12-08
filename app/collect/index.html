@@ -229,7 +229,7 @@ body.welcome main{padding:0}
     <label class="check"><input type="checkbox" class="c-confirm" data-k="viewed"><span>I have seen the vehicle in person today.</span></label>
     <label class="check"><input type="checkbox" class="c-confirm" data-k="happy"><span>I am happy with the vehicle and have no concerns to report.</span></label>
     <label class="check"><input type="checkbox" class="c-confirm" data-k="proceed"><span>I wish to proceed with the purchase.</span></label>
-    <label class="check"><input type="checkbox" class="c-confirm" data-k="authorise"><span>I authorise the release of the funds to <span id="dealer-name">the dealer</span>.</span></label>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="authorise"><span>I authorise <span data-brand="company"></span> to release the funds to <span id="dealer-name">the dealer</span>.</span></label>
     <div class="msg" id="m-confirm"></div>
     <button id="b-confirm" disabled>Confirm and finish</button>
   </div>
@@ -346,6 +346,12 @@ body.welcome main{padding:0}
       if(!o.ok){stop(o.error||"Please contact "+WHO+".");return;}
       $("w-name").textContent=o.firstName||"";
       if(o.dealerName){$("dealer-name").textContent=o.dealerName;}
+      // A demonstration given in a lender's name: that name replaces ours throughout.
+      if(o.lenderName){
+        WHO=o.lenderName;OFFLINE="We could not reach "+WHO+". Check your signal and try again.";
+        Array.prototype.forEach.call(document.querySelectorAll("[data-brand=company]"),function(e){e.textContent=WHO;});
+        document.title=WHO+" handover check";
+      }
       if(/FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|Snapchat/i.test(navigator.userAgent)){$("m-inapp").classList.add("on");}
       resume(o);
     });

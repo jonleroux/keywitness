@@ -134,6 +134,7 @@ footer .powered{color:var(--muted)}
         <div><label for="nDealer">Dealer's name</label><input type="text" id="nDealer"></div>
         <div><label for="nPostcode">Dealership postcode</label><input type="text" id="nPostcode" style="text-transform:uppercase"></div>
         <div><label for="nRef">Your reference (optional)</label><input type="text" id="nRef"></div>
+        <div id="nLenderBox" class="hidden"><label for="nLender">Lender's name (demo only)</label><input type="text" id="nLender"></div>
       </div>
       <div class="row"><button class="primary" type="submit" id="nCreate">Create link</button></div>
       <div id="newMsg"></div>
@@ -311,6 +312,7 @@ $("newForm").addEventListener("submit", async (ev) => {
     action: "create", by: sessionStorage.getItem(WHO_KEY) || "",
     buyerName: $("nBuyer").value, reg: $("nReg").value, dealerName: $("nDealer").value,
     dealerPostcode: $("nPostcode").value, reference: $("nRef").value,
+    lenderName: B.demoLender ? $("nLender").value : "",
   });
   $("nCreate").disabled = false;
   if (!out.ok) { say($("newMsg"), "error", out.error); return; }
@@ -381,6 +383,7 @@ function render(k) {
   facts.appendChild(fact("Dealer", k.dealerName));
   facts.appendChild(fact("Dealership postcode", k.postcode));
   facts.appendChild(fact("Your reference", k.reference));
+  if (B.demoLender) facts.appendChild(fact("Lender shown to the buyer", k.lenderName || B.company));
   facts.appendChild(fact("Created", when(k.createdAt) + (k.createdBy ? " by " + k.createdBy : "")));
 
   $("dLinkBox").classList.toggle("hidden", !k.path);
@@ -431,7 +434,7 @@ function render(k) {
   if (k.confirmed) {
     rows.appendChild(checkRow("ok", "Buyer's own confirmation, ticked on their phone " + when(k.confirmed.at),
       "They have seen the vehicle in person, are happy with it and have no concerns to report, wish to proceed, " +
-      "and authorise the release of the funds to " + k.dealerName + "."));
+      "and authorise " + (k.lenderName || B.company || "the lender") + " to release the funds to " + k.dealerName + "."));
   }
   $("dShow").classList.toggle("hidden", !received);
 
@@ -520,6 +523,8 @@ $("dDelete").addEventListener("click", async () => {
 /* ---------------------------------------------------------------- start */
 
 mark($("mark"));
+// On a demonstration site only: lets a demo be given in the name of whoever is watching.
+if (B.demoLender) $("nLenderBox").classList.remove("hidden");
 $("gateTitle").textContent = B.product || "KeyWitness";
 $("gateWho").value = sessionStorage.getItem(WHO_KEY) || "";
 if (sessionStorage.getItem(PW_KEY)) enter();
