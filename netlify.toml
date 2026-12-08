@@ -1,0 +1,13 @@
+[build]
+  publish = "app"
+  functions = "netlify/functions"
+
+# The staff console holds buyers' photographs and locations behind it. Keep the whole
+# site out of search results, and do not let it be framed by anything.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"

@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Handover check</title>
+<!--
+  The buyer's side of a KeyWitness check. Opened on their own phone from a one-time link;
+  the token is the part of the address after the #, which browsers never send to a server
+  in a page request or a referrer.
+
+  It carries no brand of its own. The name, logo, colours and help line all come from
+  /brand.js, which is the one file that changes between clients.
+
+  The camera is live capture only. There is no file picker anywhere on this page, so a
+  photograph taken last week cannot be offered in place of one taken now.
+-->
+<script src="/brand.js"></script>
+<script>
+(function(){var b=window.BRAND||{},r=document.documentElement.style;
+[["--primary","primary"],["--accent","accent"],["--accent-text","accentText"],["--tint","tint"],["--bg","background"]]
+.forEach(function(p){if(b[p[1]]){r.setProperty(p[0],b[p[1]]);}});
+document.title=(b.company||b.product||"")+" handover check";})();
+</script>
+<style>
+:root{--primary:#13233a;--accent:#fd5a19;--accent-text:#b5400d;--tint:#eef1f5;--bg:#f4f5f7;--card:#fff;--ink:#1b2027;--muted:#5b6470;--line:#dde1e6;--ok:#1d5e3a;--okbg:#eef7f1;--warn:#8a6100;--warnbg:#fdf8ed;--bad:#a4262c;--badbg:#fdf3f3}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.45}
+header{background:#fff;border-bottom:3px solid var(--accent);padding:14px 18px;display:flex;align-items:center;gap:14px}
+header img{height:30px;width:auto;display:block}
+.wordmark{font-size:20px;font-weight:800;letter-spacing:-.01em;color:var(--primary)}
+.hero .wordmark{color:#fff;font-size:24px;display:block;margin-bottom:18px}
+.nohelp .helpline{display:none}
+header b{font-size:18px;color:var(--primary);letter-spacing:.02em;display:block}
+header span{display:block;font-size:13px;color:var(--muted)}
+#bar{height:6px;background:var(--line)}
+#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+main{max-width:560px;margin:0 auto;padding:16px}
+.screen{display:none}
+.screen.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:14px}
+h1{font-size:23px;margin:0 0 8px;color:var(--primary)}
+h2{font-size:16px;margin:0 0 8px;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
+p{margin:0 0 12px}
+.step{font-size:13px;font-weight:700;color:var(--accent-text);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.muted{color:var(--muted);font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input[type=text]{width:100%;padding:13px;font-size:17px;border:1px solid var(--line);border-radius:6px}
+input[type=text]:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button{width:100%;padding:15px;font-size:17px;font-weight:700;border:1px solid transparent;border-radius:6px;background:var(--primary);color:#fff;margin-top:10px;cursor:pointer}
+button.ghost{background:#fff;color:var(--primary);border-color:var(--primary)}
+button.rec{background:var(--bad)}
+button:disabled{opacity:.45}
+.cam{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:3/4;margin-bottom:6px}
+.pair{display:flex;gap:10px}
+.pair button{flex:1;padding-left:6px;padding-right:6px}
+.cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
+.cam video.mirror{transform:scaleX(-1)}
+.overlay{position:absolute;left:0;right:0;top:0;padding:10px;background:rgba(0,0,0,.6);color:#fff;text-align:center;font-weight:700;display:none}
+.overlay big{display:block;font-size:34px;letter-spacing:.2em}
+.msg{padding:12px;border-radius:6px;font-size:15px;margin:10px 0;display:none;border-left:3px solid}
+.msg.on{display:block}
+.msg.ok{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
+.msg.warn{background:var(--warnbg);color:var(--warn)}
+.msg.bad{background:var(--badbg);color:var(--bad)}
+.check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:15px;font-weight:400}
+.check input{width:24px;height:24px;flex:none;margin-top:1px;accent-color:var(--primary)}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700}
+.chip.ok{background:var(--okbg);color:var(--ok)}
+.chip.warn{background:var(--warnbg);color:var(--warn)}
+.chip.bad{background:var(--badbg);color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td{padding:9px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--muted);width:42%}
+.shot{width:100%;border-radius:8px;border:1px solid var(--line);display:block;margin-top:8px}
+
+/* The welcome screen has its own dark banner, so the ordinary header steps aside for it. */
+body.welcome header,body.welcome #bar{display:none}
+body.welcome main{padding:0}
+.hero{background:var(--primary);color:#fff;padding:22px 20px 46px}
+.hero img{height:28px;width:auto;display:block;margin-bottom:18px}
+.hero .eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.72);margin-bottom:10px}
+.hero h1{color:#fff;font-size:30px;line-height:1.15;margin:0 0 12px}
+.hero p{margin:0;font-size:15px;color:rgba(255,255,255,.9)}
+.welcome-body{padding:0 16px 20px}
+.steps{list-style:none;margin:-24px 0 4px;padding:18px;background:#fff;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:14px}
+.steps li{display:flex;gap:14px;align-items:center}
+.steps .ic{width:40px;height:40px;flex:none;border-radius:50%;background:var(--tint);color:var(--primary);display:flex;align-items:center;justify-content:center}
+.steps b{display:block;font-size:15px}
+.steps small{display:block;font-size:13px;color:var(--muted)}
+.fix{display:none;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-size:15px;margin:10px 0}
+.fix.on{display:block}
+.fix ol{margin:8px 0;padding-left:22px}
+.fix li{margin-bottom:8px}
+.fix p{margin:0;color:var(--muted);font-size:14px}
+.fix a{color:var(--primary);font-weight:700}
+.help{text-align:center;font-size:14px;color:var(--muted);margin:14px 0 0}
+.help a{color:var(--primary);font-weight:700}
+</style>
+</head>
+<body>
+<header><span id="mark"></span><div><b>Handover check</b><span data-brand="company"></span></div></header>
+<div id="bar"><i></i></div>
+<main>
+
+<section class="screen on" id="s-load">
+  <div class="card"><p>Loading your collection check...</p></div>
+</section>
+
+<section class="screen" id="s-stop">
+  <div class="card">
+    <h1 id="stop-h">Sorry, this link cannot be used</h1>
+    <p id="stop-p"></p>
+    <p class="help helpline" style="text-align:left">Need help? Call us on <a class="tel"></a></p>
+  </div>
+</section>
+
+<section class="screen" id="s-welcome">
+  <div class="hero">
+    <span id="mark-hero"></span>
+    <div class="eyebrow">Handover check</div>
+    <h1>Hello <span id="w-name"></span>, you are nearly there</h1>
+    <p>One last check before we release the funds. It takes about two minutes and protects you from fraud.</p>
+  </div>
+  <div class="welcome-body">
+    <ol class="steps">
+      <li><span class="ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span><span><b>1. Location</b><small>Share where you are</small></span></li>
+      <li><span class="ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span><span><b>2. Selfie</b><small>A quick photo of you</small></span></li>
+      <li><span class="ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M7 12h10"/></svg></span><span><b>3. Plate</b><small>Photograph the number plate</small></span></li>
+      <li><span class="ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6M3 21h18"/></svg></span><span><b>4. Dealership</b><small>Photograph the dealer's signage</small></span></li>
+      <li><span class="ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10.5l6-3.5v10l-6-3.5"/></svg></span><span><b>5. Video</b><small>15 second walk around</small></span></li>
+    </ol>
+    <div class="msg warn" id="m-inapp">This page has opened inside another app. Please tap the menu and choose "Open in Safari" or "Open in Chrome", otherwise the camera and location may not work.</div>
+    <label class="check"><input type="checkbox" id="c-consent"><span>I agree to <span data-brand="company"></span> capturing my location, photos and video for fraud prevention on this finance agreement.</span></label>
+    <div class="msg" id="m-welcome"></div>
+    <button id="b-welcome" disabled>Begin</button>
+    <p class="help helpline">Stuck? Call us on <a class="tel"></a></p>
+  </div>
+</section>
+
+<section class="screen" id="s-loc">
+  <div class="card">
+    <div class="step">Step 1 of 5</div>
+    <h1>Share your location</h1>
+    <p>Tap the button, then choose <b>Allow</b> when your phone asks. Please stand outside near the vehicle for the best signal.</p>
+    <div class="msg" id="m-loc"></div>
+    <div class="fix" id="loc-fix">
+      <b>How to switch location on</b>
+      <ol id="loc-steps"></ol>
+      <p class="helpline">Still stuck? Call us on <a class="tel"></a></p>
+    </div>
+    <button id="b-loc-reload" style="display:none">Reload this page</button>
+    <button id="b-loc">Share my location</button>
+    <button id="b-loc-next" style="display:none">Continue</button>
+  </div>
+</section>
+
+<section class="screen" id="s-selfie">
+  <div class="card">
+    <div class="step">Step 2 of 5</div>
+    <h1>Take a selfie</h1>
+    <p>Face the camera with nothing covering your face. Good light helps.</p>
+    <div class="cam"><video id="v-selfie" class="mirror" playsinline muted autoplay></video><img id="i-selfie" alt="Your selfie" style="display:none"></div>
+    <div class="msg" id="m-selfie"></div>
+    <button id="b-selfie">Take photo</button>
+    <div class="pair">
+    <button class="ghost" id="b-selfie-re" style="display:none">Retake</button>
+    <button id="b-selfie-next" style="display:none">Use this photo</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-plate">
+  <div class="card">
+    <div class="step">Step 3 of 5</div>
+    <h1>Photograph the number plate</h1>
+    <p>Stand about two metres back so the whole plate is clear and readable.</p>
+    <div class="cam"><video id="v-plate" playsinline muted autoplay></video><img id="i-plate" alt="Number plate photo" style="display:none"></div>
+    <div class="msg" id="m-plate"></div>
+    <button id="b-plate">Take photo</button>
+    <div class="pair">
+    <button class="ghost" id="b-plate-re" style="display:none">Retake</button>
+    <button id="b-plate-next" style="display:none">Use this photo</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-prem">
+  <div class="card">
+    <div class="step">Step 4 of 5</div>
+    <h1>Photograph the dealership</h1>
+    <p>Stand back so the front of the dealership and its name or signage are clearly in the picture.</p>
+    <div class="cam"><video id="v-prem" playsinline muted autoplay></video><img id="i-prem" alt="Dealership photo" style="display:none"></div>
+    <div class="msg" id="m-prem"></div>
+    <button id="b-prem">Take photo</button>
+    <div class="pair">
+    <button class="ghost" id="b-prem-re" style="display:none">Retake</button>
+    <button id="b-prem-next" style="display:none">Use this photo</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-video">
+  <div class="card">
+    <div class="step">Step 5 of 5</div>
+    <h1>Walk around video</h1>
+    <p>Tap record, then walk slowly around the vehicle. A code will appear on screen. <b>Say the code out loud</b> while you film. Recording stops by itself after 15 seconds.</p>
+    <div class="cam">
+      <video id="v-video" playsinline muted autoplay></video>
+      <video id="v-play" playsinline controls style="display:none"></video>
+      <div class="overlay" id="ov">Say this code out loud<big id="ov-code"></big><span id="ov-time"></span></div>
+    </div>
+    <div class="msg" id="m-video"></div>
+    <button class="rec" id="b-video">Start recording</button>
+    <div class="pair">
+    <button class="ghost" id="b-video-re" style="display:none">Record again</button>
+    <button id="b-video-next" style="display:none">Use this video</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-confirm">
+  <div class="card">
+    <div class="step">Final step</div>
+    <h1>Confirm and finish</h1>
+    <p>Please read and tick each box. If you are not happy with anything, do not continue. Speak to <span data-brand="company"></span> first.</p>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="viewed"><span>I have seen the vehicle in person today.</span></label>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="happy"><span>I am happy with the vehicle and have no concerns to report.</span></label>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="proceed"><span>I wish to proceed with the purchase.</span></label>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="authorise"><span>I authorise <span data-brand="company"></span> to release the funds to the dealer.</span></label>
+    <div class="msg" id="m-confirm"></div>
+    <button id="b-confirm" disabled>Confirm and finish</button>
+  </div>
+</section>
+
+<section class="screen" id="s-done">
+  <div class="card">
+    <h1>All done, thank you</h1>
+    <p>A member of staff is reviewing your checks and will be in touch very soon. You can close this page.</p>
+  </div>
+</section>
+
+</main>
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id);};
+  var token=(window.location.hash||"").replace(/^#/,"");
+  var stream=null,recorder=null,chunks=[],timer=null,current="s-load";
+  var shots={},videoBlob=null,videoUrl=null,videoType="";
+  var order=["s-welcome","s-loc","s-selfie","s-plate","s-prem","s-video","s-confirm","s-done"];
+  var PART=2*1024*1024,LIMIT=15;
+
+  function show(id){
+    stopCam();
+    ["s-load","s-stop"].concat(order).forEach(function(s){$(s).classList.toggle("on",s===id);});
+    var i=order.indexOf(id);
+    document.querySelector("#bar i").style.width=(i<1?0:Math.round(i/7*100))+"%";
+    window.scrollTo(0,0);
+    document.body.classList.toggle("welcome",id==="s-welcome");
+    current=id;fitCam();
+  }
+  function stop(text){$("stop-p").textContent=text;show("s-stop");}
+  function msg(id,type,text){var e=$(id);e.className="msg on "+type;e.textContent=text;}
+  function clearMsg(id){$(id).className="msg";}
+  function vis(id,on){$(id).style.display=on?"":"none";}
+
+  // The camera view is sized to whatever is left of the screen, so that the button under
+  // it never needs scrolling to. A customer standing on a drive should not have to hunt.
+  function fitCam(){
+    var cam=$(current).querySelector(".cam");if(!cam){return;}
+    var top=cam.getBoundingClientRect().top+(window.pageYOffset||0);
+    var h=window.innerHeight-top-108;
+    cam.style.aspectRatio="auto";
+    cam.style.height=Math.max(200,Math.min(h,520))+"px";
+  }
+  window.addEventListener("resize",fitCam);
+
+  /* ---------- talking to the server ---------- */
+  // The brand: name, logo and help line, from /brand.js.
+  var B=window.BRAND||{},WHO=B.company||"us";
+  (function(){
+    Array.prototype.forEach.call(document.querySelectorAll("[data-brand=company]"),function(e){e.textContent=WHO;});
+    function mark(id,src){
+      var host=$(id),el;
+      if(src){el=document.createElement("img");el.src=src;el.alt=B.company||B.product||"";}
+      else{el=document.createElement("span");el.className="wordmark";el.textContent=B.product||B.company||"";}
+      host.appendChild(el);
+    }
+    mark("mark",B.logo);mark("mark-hero",B.logoInverse);
+    if(B.helpline){
+      Array.prototype.forEach.call(document.querySelectorAll("a.tel"),function(a){
+        a.href="tel:"+B.helpline.replace(/[^0-9+]/g,"");a.textContent=B.helpline;});
+    }else{document.body.classList.add("nohelp");}
+  })();
+  var OFFLINE="We could not reach "+WHO+". Check your signal and try again.";
+  function api(body){
+    body.token=token;
+    return fetch("/api/collect",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(o){o.status=r.status;return o;});})
+      .catch(function(){return {ok:false,offline:true,error:OFFLINE};});
+  }
+  function sendPart(item,blob,type,part,parts,tries){
+    return fetch("/api/collect",{method:"POST",body:blob,headers:{
+      "content-type":type,"x-collect-token":token,"x-collect-item":item,
+      "x-collect-part":String(part),"x-collect-parts":String(parts)}})
+      .then(function(r){return r.json().then(function(o){o.status=r.status;return o;});})
+      .catch(function(){return {ok:false,offline:true,error:OFFLINE};})
+      .then(function(o){
+        // Only a dropped connection is worth trying again. A refusal will be refused again.
+        if(!o.ok&&o.offline&&tries>1){
+          return new Promise(function(res){setTimeout(res,1500);}).then(function(){return sendPart(item,blob,type,part,parts,tries-1);});
+        }
+        return o;
+      });
+  }
+  function upload(item,blob,type,progress){
+    var parts=Math.max(1,Math.ceil(blob.size/PART)),i=0;
+    function next(){
+      if(progress){progress(i+1,parts);}
+      return sendPart(item,blob.slice(i*PART,(i+1)*PART),type,i,parts,3).then(function(o){
+        if(!o.ok){return o;}
+        i++;return i<parts?next():o;
+      });
+    }
+    return next();
+  }
+
+  /* ---------- start ---------- */
+  function resume(o){
+    if(o.completed){show("s-done");return;}
+    if(!o.consented){show("s-welcome");return;}
+    var d=o.done||{};
+    if(!d.location){show("s-loc");}
+    else if(!d.selfie){goPhoto("selfie","user");}
+    else if(!d.plate){goPhoto("plate","environment");}
+    else if(!d.premises){goPhoto("prem","environment");}
+    else if(!d.video){goVideo();}
+    else{show("s-confirm");}
+  }
+  if(!token){stop("Please open the full link that "+WHO+" sent you.");}
+  else{
+    api({action:"open"}).then(function(o){
+      if(!o.ok){stop(o.error||"Please contact "+WHO+".");return;}
+      $("w-name").textContent=o.firstName||"";
+      if(/FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|Snapchat/i.test(navigator.userAgent)){$("m-inapp").classList.add("on");}
+      resume(o);
+    });
+  }
+
+  /* ---------- welcome ---------- */
+  $("c-consent").addEventListener("change",function(){$("b-welcome").disabled=!this.checked;});
+  $("b-welcome").addEventListener("click",function(){
+    var b=this;b.disabled=true;
+    api({action:"consent"}).then(function(o){
+      b.disabled=false;
+      if(!o.ok){msg("m-welcome","bad",o.error);return;}
+      show("s-loc");
+    });
+  });
+
+  /* ---------- location ---------- */
+  // A refused permission is the one failure a customer cannot fix by trying again: the
+  // browser remembers the refusal for this page and will not ask a second time, and on an
+  // iPhone the switch that matters is in the phone's Settings, not in Safari's. So this
+  // says exactly where to go for the phone in their hand, and offers a reload, which is
+  // what makes the browser ask again. Progress is kept on the server, so reloading is safe.
+  function locationSteps(){
+    var ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua),chrome=/CriOS|Chrome/.test(ua);
+    if(ios){
+      var app=chrome?"Chrome":"Safari Websites";
+      return [
+        "Open the Settings app on your iPhone and tap Privacy & Security (on older iPhones, Privacy), then Location Services.",
+        "Make sure Location Services at the top is switched on.",
+        "In the list underneath, tap "+app+" and choose While Using the App.",
+        chrome?"Come back to this page and tap Reload this page. Choose Allow when asked."
+              :"Come back to this page and tap Reload this page. Choose Allow when asked. If it does not ask, tap AA in the address bar, then Website Settings, then set Location to Allow."
+      ];
+    }
+    if(/Android/.test(ua)){
+      return [
+        "Swipe down from the top of your screen and make sure Location is switched on.",
+        "Tap the padlock or settings icon at the left of the address bar, then Permissions, and set Location to Allow.",
+        "Tap Reload this page. Choose Allow when asked."
+      ];
+    }
+    return [
+      "Make sure location is switched on for this device.",
+      "In your browser's site settings, allow this site to use your location.",
+      "Tap Reload this page. Choose Allow when asked."
+    ];
+  }
+  function showLocationFix(){
+    var ol=$("loc-steps");ol.innerHTML="";
+    locationSteps().forEach(function(t){var li=document.createElement("li");li.textContent=t;ol.appendChild(li);});
+    $("loc-fix").classList.add("on");vis("b-loc-reload",true);
+    $("b-loc").className="ghost";$("b-loc").textContent="Try again";
+  }
+  $("b-loc-reload").addEventListener("click",function(){window.location.reload();});
+  function geoErr(e){
+    if(e&&e.code===1){showLocationFix();return "Your phone did not let this page use your location. Follow the steps below, then reload.";}
+    if(e&&e.code===3){return "Your phone took too long to find a location. Move outside and try again.";}
+    return "We could not get your location. Check location services are switched on and try again.";
+  }
+  $("b-loc").addEventListener("click",function(){
+    if(!navigator.geolocation){msg("m-loc","bad","This browser cannot share location. Please open the link in Safari or Chrome.");return;}
+    $("loc-fix").classList.remove("on");
+    msg("m-loc","warn","Finding your location. This can take a few seconds...");
+    $("b-loc").disabled=true;
+    navigator.geolocation.getCurrentPosition(function(p){
+      api({action:"location",lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}).then(function(o){
+        if(!o.ok){$("b-loc").disabled=false;msg("m-loc","bad",o.error);return;}
+        msg("m-loc","ok","Location captured. Thank you.");
+        vis("b-loc",false);vis("b-loc-next",true);
+      });
+    },function(e){
+      $("b-loc").disabled=false;msg("m-loc","bad",geoErr(e));
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  });
+  $("b-loc-next").addEventListener("click",function(){goPhoto("selfie","user");});
+
+  /* ---------- camera ---------- */
+  function stopCam(){
+    if(timer){clearInterval(timer);timer=null;}
+    if(recorder&&recorder.state!=="inactive"){try{recorder.onstop=null;recorder.stop();}catch(e){}}
+    recorder=null;
+    if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}
+  }
+  function startCam(videoId,facing,audio,msgId){
+    stopCam();clearMsg(msgId);
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+      msg(msgId,"bad","This browser cannot use the camera. Please open the link in Safari or Chrome.");
+      return Promise.resolve(false);
+    }
+    var want={video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:audio};
+    return navigator.mediaDevices.getUserMedia(want).catch(function(err){
+      if(audio){return navigator.mediaDevices.getUserMedia({video:want.video,audio:false});}
+      throw err;
+    }).then(function(s){
+      stream=s;var v=$(videoId);v.srcObject=s;v.style.display="";
+      var p=v.play();if(p&&p.catch){p.catch(function(){});}
+      return true;
+    }).catch(function(){
+      msg(msgId,"bad","We could not open the camera. Please allow camera access for this site, then tap the button to try again.");
+      return false;
+    });
+  }
+  function snap(videoId){
+    var v=$(videoId);
+    return new Promise(function(resolve){
+      if(!v.videoWidth){resolve(null);return;}
+      var scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
+      var c=document.createElement("canvas");
+      c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);
+      c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+      c.toBlob(resolve,"image/jpeg",0.85);
+    });
+  }
+
+  /* ---------- the three photographs ---------- */
+  var FACING={selfie:"user",plate:"environment",prem:"environment"};
+  var ITEM={selfie:"selfie",plate:"plate",prem:"premises"};
+  function goPhoto(key,facing){
+    show("s-"+key);
+    vis("i-"+key,false);vis("b-"+key,true);vis("b-"+key+"-re",false);vis("b-"+key+"-next",false);
+    startCam("v-"+key,facing,false,"m-"+key);
+  }
+  function photoStep(key,nextFn){
+    var v="v-"+key,i="i-"+key,m="m-"+key;
+    $("b-"+key).addEventListener("click",function(){
+      if(!stream){startCam(v,FACING[key],false,m);return;}
+      snap(v).then(function(blob){
+        if(!blob){msg(m,"warn","The camera is still starting. Wait a moment and try again.");return;}
+        clearMsg(m);
+        if(shots[key]){URL.revokeObjectURL(shots[key].url);}
+        shots[key]={blob:blob,url:URL.createObjectURL(blob)};
+        $(i).src=shots[key].url;vis(i,true);vis(v,false);stopCam();
+        vis("b-"+key,false);vis("b-"+key+"-re",true);vis("b-"+key+"-next",true);
+      });
+    });
+    $("b-"+key+"-re").addEventListener("click",function(){goPhoto(key,FACING[key]);});
+    $("b-"+key+"-next").addEventListener("click",function(){
+      var re=$("b-"+key+"-re"),nx=this;
+      re.disabled=nx.disabled=true;msg(m,"warn","Sending your photo...");
+      upload(ITEM[key],shots[key].blob,"image/jpeg").then(function(o){
+        re.disabled=nx.disabled=false;
+        if(!o.ok){msg(m,"bad",o.error);return;}
+        nextFn();
+      });
+    });
+  }
+  photoStep("selfie",function(){goPhoto("plate","environment");});
+  photoStep("plate",function(){goPhoto("prem","environment");});
+  photoStep("prem",goVideo);
+
+  /* ---------- the video ---------- */
+  function goVideo(){
+    show("s-video");
+    vis("v-play",false);vis("v-video",true);$("ov").style.display="none";
+    vis("b-video",true);vis("b-video-re",false);vis("b-video-next",false);
+    $("b-video").disabled=false;$("b-video").textContent="Start recording";
+    startCam("v-video","environment",true,"m-video");
+  }
+  function pickType(){
+    var list=["video/mp4","video/webm;codecs=vp8,opus","video/webm"];
+    for(var i=0;i<list.length;i++){if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(list[i])){return list[i];}}
+    return "";
+  }
+  $("b-video").addEventListener("click",function(){
+    if(!stream){startCam("v-video","environment",true,"m-video");return;}
+    if(!window.MediaRecorder){msg("m-video","bad","This browser cannot record video. Please open the link in Safari or Chrome.");return;}
+    clearMsg("m-video");
+    var btn=$("b-video");btn.disabled=true;
+    // The code comes from the server at the moment recording starts, so it cannot be
+    // known in advance and a video made earlier cannot contain it.
+    api({action:"code"}).then(function(o){
+      if(!o.ok){btn.disabled=false;msg("m-video","bad",o.error);return;}
+      if(!stream){btn.disabled=false;return;}
+      var type=pickType();chunks=[];
+      try{recorder=type?new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1500000}):new MediaRecorder(stream);}
+      catch(e){btn.disabled=false;msg("m-video","bad","Video recording could not start on this phone.");return;}
+      $("ov-code").textContent=o.code;$("ov").style.display="block";
+      var left=LIMIT;$("ov-time").textContent=left+" seconds left";
+      btn.textContent="Recording...";
+      recorder.ondataavailable=function(e){if(e.data&&e.data.size){chunks.push(e.data);}};
+      recorder.onstop=function(){
+        var full=(recorder&&recorder.mimeType)||type||"video/mp4";
+        videoType=full.split(";")[0]==="video/webm"?"video/webm":"video/mp4";
+        videoBlob=new Blob(chunks,{type:videoType});
+        if(videoUrl){URL.revokeObjectURL(videoUrl);}
+        videoUrl=URL.createObjectURL(videoBlob);
+        if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}
+        $("ov").style.display="none";vis("v-video",false);
+        var p=$("v-play");p.src=videoUrl;vis("v-play",true);
+        vis("b-video",false);vis("b-video-re",true);vis("b-video-next",true);
+      };
+      recorder.start(1000);
+      timer=setInterval(function(){
+        left--;$("ov-time").textContent=left+" seconds left";
+        if(left<=0){clearInterval(timer);timer=null;if(recorder&&recorder.state!=="inactive"){recorder.stop();}}
+      },1000);
+    });
+  });
+  $("b-video-re").addEventListener("click",goVideo);
+  $("b-video-next").addEventListener("click",function(){
+    var re=$("b-video-re"),nx=this;
+    re.disabled=nx.disabled=true;
+    upload("video",videoBlob,videoType,function(n,of){
+      msg("m-video","warn","Sending your video, part "+n+" of "+of+". Please keep this page open...");
+    }).then(function(o){
+      re.disabled=nx.disabled=false;
+      if(!o.ok){msg("m-video","bad",o.error);return;}
+      show("s-confirm");
+    });
+  });
+
+  /* ---------- the customer's own confirmations ---------- */
+  var ticks=Array.prototype.slice.call(document.querySelectorAll(".c-confirm"));
+  ticks.forEach(function(t){t.addEventListener("change",function(){
+    $("b-confirm").disabled=!ticks.every(function(x){return x.checked;});
+  });});
+  $("b-confirm").addEventListener("click",function(){
+    var b=this,confirm={};
+    ticks.forEach(function(t){confirm[t.getAttribute("data-k")]=t.checked;});
+    b.disabled=true;
+    api({action:"complete",confirm:confirm}).then(function(o){
+      if(!o.ok){b.disabled=false;msg("m-confirm","bad",o.error);return;}
+      show("s-done");
+    });
+  });
+
+  window.addEventListener("pagehide",stopCam);
+})();
+</script>
+</body>
+</html>

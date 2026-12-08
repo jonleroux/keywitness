@@ -1,0 +1,77 @@
+# KeyWitness
+
+Handover verification for motor finance, by orfe.ai.
+
+On collection day a lender or broker sends the buyer a one-time link. Standing at the
+dealership with the vehicle, the buyer uses their own phone to:
+
+1. share their location
+2. take a selfie
+3. photograph the number plate
+4. photograph the dealership's signage
+5. record a 15 second walk-around video while saying a four digit code aloud
+6. tick four confirmations to finish
+
+Staff watch the check arrive in the console, which refreshes by itself, and review what
+was sent beside what it has to be compared with.
+
+## What it does and does not decide
+
+Only the location is scored: within 250 m of the dealership's postcode is a pass, up to
+1 km is a refer, further is a fail. That is the centre of a postcode, not a front door.
+
+Everything else is shown as a question for a person. KeyWitness never approves or
+declines a payout.
+
+A phone's location can be faked by somebody determined. A pass is strong evidence and not
+proof, which is why the photographs and the video sit beside it.
+
+## The parts
+
+| Part | File |
+|---|---|
+| Staff console | `app/index.html` |
+| Buyer's page | `app/collect/index.html` |
+| White label settings | `app/brand.js` |
+| Server logic | `netlify/lib/core.mjs` |
+| API endpoint | `netlify/functions/collect.mjs` |
+| Staff password check | `netlify/functions/unlock.mjs` |
+| Tests | `tests/core.test.mjs` |
+
+There is no build step and no framework. Each page is one file.
+
+## White label
+
+`app/brand.js` is the only file that changes between clients: product name, company
+name, logo, colours and help line. The buyer's page carries no orfe.ai or KeyWitness
+branding of its own once a client's logo and name are set. Each client should run as
+their own Netlify site, with their own password and their own storage, so one client's
+buyers are never held alongside another's.
+
+## Setting it up on Netlify
+
+1. Create a new site from this repository. The settings in `netlify.toml` are picked up
+   automatically.
+2. Add an environment variable called `KEYWITNESS_SHARED_SECRET`. Its value is the staff
+   password. Without it the site refuses to answer.
+3. Deploy. Evidence is kept in Netlify Blobs, which needs no setting up.
+
+## Things worth knowing
+
+- **The buyer's phone is told nothing useful.** It never receives the dealership's
+  location, the distance or the result.
+- **Live capture only.** The buyer's page has no file picker, and the video code is issued
+  by the server at the moment recording starts.
+- **Links work once and last 48 hours.** A completed check is closed.
+- **Deleting a check deletes everything**: photographs, video, location and the record.
+  Nothing is purged automatically yet, so somebody has to decide how long checks are kept
+  and delete them. This is personal data of an obvious kind: a face, a voice, a location.
+- **The password is shared by all staff.** Names are typed at sign in and recorded against
+  each check, but they are not verified. Fine for a demonstration and a small team; a
+  lender will want individual sign in before using it in earnest.
+
+## Testing
+
+    node --test tests/core.test.mjs
+
+The server logic runs against a fake store, with nothing touching the network.

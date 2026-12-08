@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>KeyWitness</title>
+<!--
+  The staff console. One page, no build step, no framework: open the file and read it.
+
+  It does three things. It creates a handover check and gives staff a link to send to the
+  buyer. It shows how far the buyer has got, refreshing by itself while a check is under
+  way. And it lays what the buyer sent beside what it has to be compared with.
+
+  It decides nothing. The location is scored, because a distance is arithmetic. Whether
+  the face is the buyer's, the plate is the right plate and the voice says the right code
+  are for a person to judge, so those rows are shown as questions and never as passes.
+
+  The brand (name, logo, colours) comes from /brand.js, as it does on the buyer's page.
+-->
+<script src="/brand.js"></script>
+<script>
+(function(){var b=window.BRAND||{},r=document.documentElement.style;
+[["--primary","primary"],["--accent","accent"],["--accent-text","accentText"],["--tint","tint"],["--bg","background"]]
+.forEach(function(p){if(b[p[1]]){r.setProperty(p[0],b[p[1]]);}});
+document.title=(b.product||"KeyWitness")+": handover checks";})();
+</script>
+<style>
+:root{--primary:#13233a;--accent:#fd5a19;--accent-text:#b5400d;--tint:#eef1f5;--bg:#f4f5f7;--ink:#1b2027;--muted:#5b6470;--line:#dde1e6;--ok:#1d5e3a;--okbg:#eef7f1;--warn:#8a6100;--warnbg:#fdf8ed;--bad:#a4262c;--badbg:#fdf3f3}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+.hidden{display:none!important}
+header{background:#fff;border-bottom:3px solid var(--accent)}
+.bar{max-width:1000px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:16px}
+.bar img{height:28px;width:auto;display:block}
+.wordmark{font-size:21px;font-weight:800;letter-spacing:-.01em;color:var(--primary)}
+.bar .sub{color:var(--muted);font-size:14px}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
+main{max-width:1000px;margin:0 auto;padding:22px 20px 40px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin-bottom:18px}
+h2{font-size:14px;margin:0 0 6px;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
+h1{font-size:22px;margin:0 0 2px;color:var(--primary)}
+.note{color:var(--muted);font-size:14px;margin:0 0 14px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+input[type=text],input[type=password]{width:100%;padding:10px 11px;font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button{font:inherit;font-weight:600;padding:10px 16px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+button.danger{color:var(--bad);border-color:#e6c3c5}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.row input{flex:1;min-width:240px}
+.msg{padding:11px 13px;border-radius:6px;font-size:14px;margin:12px 0 0;border-left:3px solid}
+.msg.ok{background:var(--okbg);color:var(--ok)}
+.msg.warn{background:var(--warnbg);color:var(--warn)}
+.msg.error{background:var(--badbg);color:var(--bad)}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--tint)}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border:1px solid}
+.chip.ok{background:var(--okbg);color:var(--ok);border-color:#bfe0cb}
+.chip.wait{background:var(--warnbg);color:var(--warn);border-color:#ecd9a8}
+.chip.bad{background:var(--badbg);color:var(--bad);border-color:#e6c3c5}
+.chip.off{background:#f1f2f4;color:var(--muted);border-color:var(--line)}
+.back{background:none;border:0;padding:0;color:var(--accent-text);font-weight:600;margin-bottom:12px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 18px;margin:14px 0 0}
+.facts div span{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.facts div b{font-size:16px}
+.check{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.check:last-child{border-bottom:0}
+.check .mark{width:26px;height:26px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.check.ok .mark{background:var(--okbg);color:var(--ok)}
+.check.ask .mark{background:var(--warnbg);color:var(--warn)}
+.check.bad .mark{background:var(--badbg);color:var(--bad)}
+.check b{display:block}
+.check div div{color:var(--muted);font-size:14px}
+.check a{color:var(--accent-text)}
+.media{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:14px}
+.media figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfcfc}
+.media figcaption{font-size:13px;color:var(--muted);margin-bottom:8px}
+.media figcaption b{display:block;color:var(--ink);font-size:14px}
+.media img,.media video{width:100%;border-radius:6px;display:block;background:#000}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.live i{animation:none}}
+.gate{position:fixed;inset:0;background:var(--primary);display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;padding:20px;z-index:10}
+.gate form{background:#fff;border-radius:10px;padding:28px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+.gate h1{text-align:center;font-size:20px}
+.gate p{margin:0;text-align:center;color:var(--muted);font-size:13px}
+.powered{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:rgba(255,255,255,.75);text-decoration:none}
+.powered img{height:14px;width:auto;display:block}
+footer{text-align:center;padding:0 20px 28px}
+footer .powered{color:var(--muted)}
+.empty{color:var(--muted);padding:18px 8px}
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate">
+  <form id="gateForm" autocomplete="off">
+    <h1 id="gateTitle"></h1>
+    <p>Staff sign in. Your name goes on every check you create.</p>
+    <input type="text" id="gateWho" placeholder="Your full name" aria-label="Your full name">
+    <input type="password" id="gatePw" placeholder="Staff password" aria-label="Staff password">
+    <button class="primary" type="submit">Sign in</button>
+    <div id="gateMsg"></div>
+  </form>
+  <a class="powered" href="https://orfe.ai" target="_blank" rel="noopener">Powered by <img src="assets/orfe-logo-inverse.png" alt="orfe.ai"></a>
+</div>
+
+<header>
+  <div class="bar">
+    <span id="mark"></span>
+    <span class="sub">Handover checks</span>
+    <span class="right"><span id="who"></span><button id="lock">Lock</button></span>
+  </div>
+</header>
+
+<main>
+
+<section id="viewList">
+  <div class="panel">
+    <h2>New handover check</h2>
+    <p class="note">Enter the deal, create a link, and send it to the buyer when they are at the dealership with the vehicle. The link works once and lasts 48 hours.</p>
+    <form id="newForm" autocomplete="off">
+      <div class="grid">
+        <div><label for="nBuyer">Buyer's full name</label><input type="text" id="nBuyer"></div>
+        <div><label for="nReg">Vehicle registration</label><input type="text" id="nReg" style="text-transform:uppercase"></div>
+        <div><label for="nDealer">Dealer's name</label><input type="text" id="nDealer"></div>
+        <div><label for="nPostcode">Dealership postcode</label><input type="text" id="nPostcode" style="text-transform:uppercase"></div>
+        <div><label for="nRef">Your reference (optional)</label><input type="text" id="nRef"></div>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="nCreate">Create link</button></div>
+      <div id="newMsg"></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Checks</h2>
+    <div id="listMsg"></div>
+    <table id="listTable" class="hidden">
+      <thead><tr><th>Created</th><th>Buyer</th><th>Registration</th><th>Dealer</th><th>Status</th><th>Location</th></tr></thead>
+      <tbody id="listBody"></tbody>
+    </table>
+    <div id="listEmpty" class="empty hidden">No checks yet. Create the first one above.</div>
+  </div>
+</section>
+
+<section id="viewDetail" class="hidden">
+  <button class="back" id="back">&larr; All checks</button>
+  <div class="panel">
+    <h1 id="dTitle"></h1>
+    <div id="dState"></div>
+    <div class="facts" id="dFacts"></div>
+    <div id="dLinkBox" class="hidden">
+      <div class="row">
+        <input type="text" id="dLink" readonly aria-label="Link to send to the buyer">
+        <button class="primary" id="dCopy">Copy link</button>
+      </div>
+      <p class="note" style="margin:8px 0 0" id="dLinkNote"></p>
+    </div>
+    <div id="dMsg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>What the buyer has sent</h2>
+    <p class="note">Only the location is scored. Everything else is a question for you: look at each photograph and play the video before releasing any funds.</p>
+    <div id="dRows"></div>
+    <div class="row"><button id="dShow" class="hidden">Show photos and video</button></div>
+    <div class="media" id="dMedia"></div>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="margin-top:0">
+      <button id="dRefresh">Refresh</button>
+      <button id="dRevoke" class="hidden">Switch the link off</button>
+      <button id="dDelete" class="danger">Delete this check</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer><a class="powered" href="https://orfe.ai" target="_blank" rel="noopener">Powered by <img src="assets/orfe-logo.png" alt="orfe.ai"></a></footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const B = window.BRAND || {};
+const PW_KEY = "keywitness.pw", WHO_KEY = "keywitness.who";
+const LIVE = ["sent", "opened", "in progress"];
+let current = null;      // the check on screen
+let urls = [];           // object URLs to release when media is cleared
+let poll = null;
+
+/* ---------------------------------------------------------------- small helpers */
+
+function when(iso) {
+  return iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function say(box, level, text) {
+  box.innerHTML = "";
+  if (text) box.appendChild(el("div", "msg " + level, text));
+}
+function mark(host) {
+  host.innerHTML = "";
+  if (B.logo) { const i = el("img"); i.src = B.logo; i.alt = B.product || ""; host.appendChild(i); }
+  else host.appendChild(el("span", "wordmark", B.product || "KeyWitness"));
+}
+
+async function api(payload) {
+  try {
+    const res = await fetch("/api/collect", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-keywitness-secret": sessionStorage.getItem(PW_KEY) || "" },
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) { lock("Your session has ended. Please sign in again."); return { ok: false, error: "" }; }
+    return await res.json();
+  } catch (e) {
+    return { ok: false, offline: true, error: "The server could not be reached. Check your connection and try again." };
+  }
+}
+
+/* ---------------------------------------------------------------- signing in */
+
+function lock(message) {
+  sessionStorage.removeItem(PW_KEY);
+  stopPoll(); clearMedia();
+  $("gate").classList.remove("hidden");
+  $("gatePw").value = "";
+  say($("gateMsg"), "error", message || "");
+}
+
+$("gateForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const who = $("gateWho").value.trim(), pw = $("gatePw").value;
+  if (who.split(/\s+/).length < 2) { say($("gateMsg"), "error", "Please enter your first and last name."); return; }
+  let out;
+  try {
+    const res = await fetch("/api/unlock", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
+    out = await res.json();
+  } catch (e) { out = { ok: false, error: "The server could not be reached." }; }
+  if (!out.ok) { say($("gateMsg"), "error", out.error || "That password is not right."); return; }
+  sessionStorage.setItem(PW_KEY, pw);
+  sessionStorage.setItem(WHO_KEY, who);
+  enter();
+});
+$("lock").addEventListener("click", () => lock(""));
+
+function enter() {
+  $("gate").classList.add("hidden");
+  $("who").textContent = sessionStorage.getItem(WHO_KEY) || "";
+  showList();
+}
+
+/* ---------------------------------------------------------------- the list */
+
+const STATE_CHIP = {
+  "sent": ["wait", "Sent"], "opened": ["wait", "Opened"], "in progress": ["wait", "In progress"],
+  "completed": ["ok", "Completed"], "expired": ["off", "Expired"], "revoked": ["off", "Switched off"],
+};
+const VERDICT_CHIP = { pass: ["ok", "Pass"], refer: ["wait", "Refer"], fail: ["bad", "Fail"] };
+
+function chip(pair) { return el("span", "chip " + pair[0], pair[1]); }
+
+async function showList() {
+  stopPoll(); clearMedia(); current = null;
+  $("viewDetail").classList.add("hidden");
+  $("viewList").classList.remove("hidden");
+  const out = await api({ action: "list" });
+  if (!out.ok) { say($("listMsg"), "error", out.error); return; }
+  say($("listMsg"), "", "");
+  const body = $("listBody");
+  body.innerHTML = "";
+  for (const r of out.rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", when(r.createdAt)));
+    tr.appendChild(el("td", "", r.buyerName));
+    tr.appendChild(el("td", "", r.reg));
+    tr.appendChild(el("td", "", r.dealerName));
+    const s = el("td"); s.appendChild(chip(STATE_CHIP[r.state] || ["off", r.state])); tr.appendChild(s);
+    const v = el("td"); if (r.verdict) v.appendChild(chip(VERDICT_CHIP[r.verdict])); tr.appendChild(v);
+    tr.addEventListener("click", () => openCheck(r.id));
+    body.appendChild(tr);
+  }
+  $("listTable").classList.toggle("hidden", !out.rows.length);
+  $("listEmpty").classList.toggle("hidden", !!out.rows.length);
+}
+
+$("newForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("nCreate").disabled = true;
+  const out = await api({
+    action: "create", by: sessionStorage.getItem(WHO_KEY) || "",
+    buyerName: $("nBuyer").value, reg: $("nReg").value, dealerName: $("nDealer").value,
+    dealerPostcode: $("nPostcode").value, reference: $("nRef").value,
+  });
+  $("nCreate").disabled = false;
+  if (!out.ok) { say($("newMsg"), "error", out.error); return; }
+  say($("newMsg"), "", "");
+  $("newForm").reset();
+  showDetail(out.check, "Link created. Copy it and send it to the buyer by text, WhatsApp or email.");
+});
+
+/* ---------------------------------------------------------------- one check */
+
+async function openCheck(id) {
+  const out = await api({ action: "status", id });
+  if (!out.ok) { say($("listMsg"), "error", out.error); return; }
+  showDetail(out.check, "");
+}
+
+function showDetail(check, message) {
+  clearMedia();
+  $("viewList").classList.add("hidden");
+  $("viewDetail").classList.remove("hidden");
+  say($("dMsg"), "ok", message);
+  render(check);
+  window.scrollTo(0, 0);
+}
+
+function fact(label, value) {
+  const d = el("div"); d.appendChild(el("span", "", label)); d.appendChild(el("b", "", value || "Not given")); return d;
+}
+
+function checkRow(kind, label, detail) {
+  const row = el("div", "check " + kind);
+  row.appendChild(el("span", "mark", kind === "ok" ? "✓" : kind === "bad" ? "✕" : "?"));
+  const body = el("div");
+  body.appendChild(el("b", "", label));
+  body.appendChild(el("div", "", detail));
+  row.appendChild(body);
+  return row;
+}
+
+// What each thing the buyer sends has to be compared with.
+function itemsOf(k) {
+  return [
+    ["selfie", "Selfie", "Is this " + k.buyerName + "? Compare with the ID you hold on file."],
+    ["plate", "Number plate", "Should read " + k.reg + "."],
+    ["premises", "Dealership", "Should show " + k.dealerName + ". Does the signage match the dealer you are paying?"],
+    ["video", "Walk-around video", "The buyer should say the code " + (k.code || "") + " aloud, issued " + when(k.codeAt) +
+      ". Is it the same vehicle, and is it actually there?"],
+  ];
+}
+
+function render(k) {
+  const was = current && current.id === k.id ? current.state : "";
+  current = k;
+  const live = LIVE.includes(k.state);
+
+  $("dTitle").textContent = k.buyerName + ", " + k.reg;
+  const st = $("dState");
+  st.innerHTML = "";
+  st.appendChild(chip(STATE_CHIP[k.state] || ["off", k.state]));
+  if (live) {
+    const l = el("span", "live"); l.style.marginLeft = "12px";
+    l.appendChild(el("i")); l.appendChild(document.createTextNode("Updating automatically"));
+    st.appendChild(l);
+  }
+
+  const facts = $("dFacts");
+  facts.innerHTML = "";
+  facts.appendChild(fact("Dealer", k.dealerName));
+  facts.appendChild(fact("Dealership postcode", k.postcode));
+  facts.appendChild(fact("Your reference", k.reference));
+  facts.appendChild(fact("Created", when(k.createdAt) + (k.createdBy ? " by " + k.createdBy : "")));
+
+  $("dLinkBox").classList.toggle("hidden", !k.path);
+  $("dLink").value = k.path ? window.location.origin + k.path : "";
+  $("dLinkNote").textContent = k.path ? "It works once, and stops working on " + when(k.expiresAt) + "." : "";
+  $("dRevoke").classList.toggle("hidden", !live);
+
+  if (was && LIVE.includes(was) && k.state === "completed") {
+    say($("dMsg"), "ok", "The buyer has just completed the check. Review what they sent below.");
+  }
+
+  const rows = $("dRows");
+  rows.innerHTML = "";
+  const STATE_TEXT = {
+    "sent": "The buyer has not opened the link yet.",
+    "opened": "The buyer has opened the link and not started yet.",
+    "in progress": "The buyer is part way through.",
+    "completed": "Completed by the buyer on " + when(k.completedAt) + ".",
+    "expired": "The link expired before the buyer finished. Create a new check.",
+    "revoked": "The link was switched off.",
+  };
+  rows.appendChild(checkRow(k.state === "completed" ? "ok" : live ? "ask" : "bad", "Progress", STATE_TEXT[k.state] || ""));
+
+  if (k.location) {
+    const l = k.location;
+    const row = checkRow(l.verdict === "pass" ? "ok" : l.verdict === "refer" ? "ask" : "bad",
+      "Location: " + l.distance.toLocaleString("en-GB") + " m from the dealership postcode, " + k.postcode,
+      (l.verdict === "pass" ? "Within 250 m. " : l.verdict === "refer"
+        ? "Between 250 m and 1 km. Look at the map before relying on it. "
+        : "More than 1 km away. The buyer does not appear to be at the dealership. ") +
+      "Measured to the centre of the postcode, not to the front door. Phone accuracy " +
+      (l.accuracy == null ? "not reported" : "within " + l.accuracy + " m") + ". Captured " + when(l.at) + "." +
+      (k.network && k.network.city ? " The network places the phone near " + k.network.city + ", which is only a rough guide." : "") + " ");
+    const a = el("a", "", "Open the captured position on a map");
+    a.href = "https://www.google.com/maps?q=" + l.lat.toFixed(6) + "," + l.lng.toFixed(6);
+    a.target = "_blank"; a.rel = "noopener";
+    row.querySelector("div div").appendChild(a);
+    rows.appendChild(row);
+  }
+
+  let received = 0;
+  for (const [key, label, compare] of itemsOf(k)) {
+    const it = (k.items || {})[key];
+    if (!it) continue;
+    received++;
+    rows.appendChild(checkRow("ask", label + " received " + when(it.at), compare));
+  }
+  if (k.confirmed) {
+    rows.appendChild(checkRow("ok", "Buyer's own confirmation, ticked on their phone " + when(k.confirmed.at),
+      "They have seen the vehicle in person, are happy with it and have no concerns to report, wish to proceed, " +
+      "and authorise the funds to be released to the dealer."));
+  }
+  $("dShow").classList.toggle("hidden", !received);
+
+  // While the buyer is still going, look again every few seconds so the result arrives
+  // without anyone pressing a button.
+  if (live) startPoll(); else stopPoll();
+}
+
+function startPoll() {
+  if (poll) return;
+  poll = setInterval(async () => {
+    if (!current || document.hidden) return;
+    const id = current.id;
+    const out = await api({ action: "status", id });
+    if (out.ok && current && current.id === id) render(out.check);
+  }, 8000);
+}
+function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+function clearMedia() {
+  for (const u of urls) URL.revokeObjectURL(u);
+  urls = [];
+  $("dMedia").innerHTML = "";
+}
+
+// Fetches every part of one file and joins them. The parts exist because a phone video
+// is larger than one request to a function is allowed to be.
+async function fetchBlob(key, meta) {
+  const parts = [];
+  for (let i = 0; i < meta.parts; i++) {
+    const res = await fetch("/api/collect", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-keywitness-secret": sessionStorage.getItem(PW_KEY) || "" },
+      body: JSON.stringify({ action: "media", id: current.id, item: key, part: i }),
+    });
+    if (!res.ok) throw new Error("part " + (i + 1) + " of " + meta.parts + " could not be fetched");
+    parts.push(await res.arrayBuffer());
+  }
+  return new Blob(parts, { type: meta.type });
+}
+
+$("dShow").addEventListener("click", async () => {
+  $("dShow").disabled = true;
+  clearMedia();
+  for (const [key, label, compare] of itemsOf(current)) {
+    const meta = (current.items || {})[key];
+    if (!meta) continue;
+    const fig = el("figure"), cap = el("figcaption");
+    cap.appendChild(el("b", "", label));
+    cap.appendChild(document.createTextNode(compare));
+    fig.appendChild(cap);
+    $("dMedia").appendChild(fig);
+    try {
+      const url = URL.createObjectURL(await fetchBlob(key, meta));
+      urls.push(url);
+      const m = el(key === "video" ? "video" : "img");
+      if (key === "video") { m.controls = true; m.playsInline = true; } else m.alt = label;
+      m.src = url;
+      fig.appendChild(m);
+    } catch (e) {
+      fig.appendChild(el("div", "msg error", "Could not be loaded: " + e.message + "."));
+    }
+  }
+  $("dShow").disabled = false;
+});
+
+$("dCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("dLink").value); }
+  catch (e) { $("dLink").select(); document.execCommand("copy"); }
+  $("dCopy").textContent = "Copied";
+  setTimeout(() => { $("dCopy").textContent = "Copy link"; }, 1500);
+});
+$("dRefresh").addEventListener("click", () => openCheck(current.id));
+$("back").addEventListener("click", showList);
+$("dRevoke").addEventListener("click", async () => {
+  if (!confirm("Switch this link off?\n\nThe buyer will no longer be able to use it. To send them a new one, create a new check.")) return;
+  const out = await api({ action: "revoke", id: current.id });
+  if (out.ok) render(out.check); else say($("dMsg"), "error", out.error);
+});
+$("dDelete").addEventListener("click", async () => {
+  if (!confirm("Delete this check permanently?\n\nThe buyer's photographs, video and location will be removed and cannot be recovered.")) return;
+  const out = await api({ action: "delete", id: current.id });
+  if (out.ok) showList(); else say($("dMsg"), "error", out.error);
+});
+
+/* ---------------------------------------------------------------- start */
+
+mark($("mark"));
+$("gateTitle").textContent = B.product || "KeyWitness";
+$("gateWho").value = sessionStorage.getItem(WHO_KEY) || "";
+if (sessionStorage.getItem(PW_KEY)) enter();
+</script>
+</body>
+</html>

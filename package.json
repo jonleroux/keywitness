@@ -1,0 +1,10 @@
+{
+  "name": "keywitness",
+  "private": true,
+  "version": "1.0.0",
+  "description": "KeyWitness: handover verification for motor finance, by orfe.ai",
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.0.1"
+  }
+}

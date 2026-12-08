@@ -1,0 +1,424 @@
+// KeyWitness: the server side of a handover check.
+//
+// On collection day a lender or broker sends the buyer a one-time link. Standing at the
+// dealership with the vehicle, the buyer shares their location, takes a selfie,
+// photographs the number plate and the dealer's premises, records a short walk-around
+// video while saying a code aloud, and ticks four confirmations. This file issues the
+// link, takes the evidence in, and hands it to staff.
+//
+// Things worth knowing before changing it:
+//
+//   - The buyer's phone is never told where it is supposed to be. The dealer's location
+//     stays on the server, the distance is worked out here, and the buyer hears only
+//     "location captured". Somebody probing the page learns nothing from it.
+//   - Only the location is scored, because a distance is arithmetic. Whether the face is
+//     the buyer's and the plate is the right plate are for a person to judge.
+//   - Media arrives in small parts. A function request is capped at a few megabytes and a
+//     phone video is not, so the page slices it and the parts are stored as sent.
+//   - A finished check is closed. The link works once, so what staff review is what the
+//     buyer sent on the day.
+//
+// The store is passed in rather than imported so the tests can hand over a fake.
+
+import { randomBytes } from "node:crypto";
+
+export const CHECK_PREFIX = "check/";     // check/<id>                 the record
+export const TOKEN_PREFIX = "token/";     // token/<token>              { id }
+export const MEDIA_PREFIX = "media/";     // media/<id>/<item>/<part>
+
+export const LINK_HOURS = 48;
+export const PASS_METRES = 250;
+export const REFER_METRES = 1000;
+export const MAX_PART_BYTES = 3 * 1024 * 1024;
+export const MAX_PARTS = 12;
+export const LIST_LIMIT = 200;
+
+// What the buyer ticks on the last screen. All four, or the check is not complete.
+export const CONFIRMATIONS = ["viewed", "happy", "proceed", "authorise"];
+
+export const ITEMS = {
+  selfie: ["image/jpeg"],
+  plate: ["image/jpeg"],
+  premises: ["image/jpeg"],
+  video: ["video/mp4", "video/webm"],
+};
+
+function json(status, body) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+
+/* ------------------------------------------------------------------ small helpers */
+
+export function extractPostcode(text) {
+  const found = String(text || "").toUpperCase().match(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/g);
+  if (!found) return "";
+  const raw = found[found.length - 1].replace(/\s+/g, "");
+  return raw.slice(0, -3) + " " + raw.slice(-3);
+}
+
+export function metresBetween(lat1, lng1, lat2, lng2) {
+  const R = 6371000, r = Math.PI / 180;
+  const x = (lat2 - lat1) * r, y = (lng2 - lng1) * r;
+  const h = Math.sin(x / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(y / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// A postcode is a street or a trading estate, not a front door, so "pass" means "in the
+// right place to the precision we have". The staff console says so beside the result.
+export function locationVerdict(distance) {
+  if (distance <= PASS_METRES) return "pass";
+  if (distance <= REFER_METRES) return "refer";
+  return "fail";
+}
+
+export async function geocodePostcode(postcode) {
+  const res = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(postcode));
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("the postcode service answered " + res.status);
+  const out = await res.json();
+  if (!out || !out.result) return null;
+  return { lat: out.result.latitude, lng: out.result.longitude, postcode: out.result.postcode };
+}
+
+const clean = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+const firstName = (name) => clean(name, 80).split(" ")[0] || "";
+
+async function listKeys(s, prefix) {
+  const out = await s.list({ prefix });
+  return ((out && out.blobs) || []).map((b) => b.key);
+}
+
+/* ------------------------------------------------------------------ views */
+
+function stateOf(rec, now) {
+  if (rec.revokedAt) return "revoked";
+  if (rec.completedAt) return "completed";
+  if (now > rec.expiresAt) return "expired";
+  if (rec.consentAt) return "in progress";
+  if (rec.openedAt) return "opened";
+  return "sent";
+}
+
+function doneMap(rec) {
+  const items = rec.items || {};
+  return {
+    location: !!rec.location,
+    selfie: !!items.selfie,
+    plate: !!items.plate,
+    premises: !!items.premises,
+    video: !!items.video,
+  };
+}
+
+// What the buyer's phone is allowed to know: a first name and how far through it is.
+function buyerView(rec, now) {
+  return {
+    ok: true,
+    firstName: rec.firstName,
+    consented: !!rec.consentAt,
+    completed: stateOf(rec, now) === "completed",
+    done: doneMap(rec),
+  };
+}
+
+function summaryView(rec, now) {
+  return {
+    id: rec.id,
+    state: stateOf(rec, now),
+    reference: rec.reference,
+    buyerName: rec.buyerName,
+    reg: rec.reg,
+    dealerName: rec.dealerName,
+    postcode: rec.target.postcode,
+    createdAt: rec.createdAt,
+    createdBy: rec.createdBy,
+    completedAt: rec.completedAt || "",
+    verdict: rec.location ? rec.location.verdict : "",
+  };
+}
+
+function staffView(rec, now) {
+  const live = ["sent", "opened", "in progress"].includes(stateOf(rec, now));
+  return Object.assign(summaryView(rec, now), {
+    // The link is only handed back while it can still be used.
+    path: live ? "/collect/#" + rec.token : "",
+    expiresAt: rec.expiresAt,
+    openedAt: rec.openedAt || "",
+    consentAt: rec.consentAt || "",
+    location: rec.location || null,
+    network: rec.network || null,
+    device: rec.device || "",
+    code: rec.code || "",
+    codeAt: rec.codeAt || "",
+    items: rec.items || {},
+    confirmed: rec.confirmed || null,
+  });
+}
+
+/* ------------------------------------------------------------------ deleting */
+
+// A check holds a face, a location and a voice. Deleting it removes every part of it.
+export async function deleteCheck(s, id) {
+  const rec = await s.get(CHECK_PREFIX + id, { type: "json" });
+  for (const key of await listKeys(s, MEDIA_PREFIX + id + "/")) await s.delete(key);
+  if (rec && rec.token) await s.delete(TOKEN_PREFIX + rec.token);
+  await s.delete(CHECK_PREFIX + id);
+  return !!rec;
+}
+
+/* ------------------------------------------------------------------ staff side */
+
+async function loadCheck(s, id) {
+  if (!/^[a-z0-9]{6,20}$/.test(String(id || ""))) return null;
+  return s.get(CHECK_PREFIX + id, { type: "json", consistency: "strong" });
+}
+
+async function staffAction(body, deps) {
+  const { store: s, now } = deps;
+  const action = body.action;
+
+  if (action === "create") {
+    const buyerName = clean(body.buyerName, 80);
+    const reg = clean(body.reg, 12).toUpperCase();
+    const dealerName = clean(body.dealerName, 80);
+    if (!firstName(buyerName)) return json(400, { ok: false, error: "Enter the buyer's name." });
+    if (!reg) return json(400, { ok: false, error: "Enter the vehicle's registration." });
+    if (!dealerName) return json(400, { ok: false, error: "Enter the dealer's name." });
+    const postcode = extractPostcode(body.dealerPostcode);
+    if (!postcode) return json(400, { ok: false, error: "Enter the dealership's postcode." });
+    let target;
+    try { target = await deps.geocode(postcode); } catch (e) {
+      return json(502, { ok: false, error: "The postcode could not be looked up just now. Please try again." });
+    }
+    if (!target) return json(400, { ok: false, error: "The postcode " + postcode + " is not recognised. Please check it." });
+
+    const stamp = now();
+    const rec = {
+      id: randomBytes(6).toString("hex"),
+      token: randomBytes(24).toString("base64url"),
+      reference: clean(body.reference, 40),
+      buyerName, firstName: firstName(buyerName), reg, dealerName, target,
+      createdAt: stamp,
+      createdBy: clean(body.by, 80),
+      expiresAt: new Date(Date.parse(stamp) + LINK_HOURS * 3600000).toISOString(),
+      items: {},
+    };
+    await s.setJSON(CHECK_PREFIX + rec.id, rec);
+    await s.setJSON(TOKEN_PREFIX + rec.token, { id: rec.id });
+    return json(200, { ok: true, check: staffView(rec, stamp) });
+  }
+
+  if (action === "list") {
+    const keys = (await listKeys(s, CHECK_PREFIX)).slice(0, LIST_LIMIT);
+    const rows = [];
+    for (const key of keys) {
+      const rec = await s.get(key, { type: "json" });
+      if (rec) rows.push(summaryView(rec, now()));
+    }
+    rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    return json(200, { ok: true, rows });
+  }
+
+  const rec = await loadCheck(s, body.id);
+  if (!rec) return json(404, { ok: false, error: "That check could not be found." });
+
+  if (action === "status") return json(200, { ok: true, check: staffView(rec, now()) });
+
+  if (action === "revoke") {
+    if (!rec.completedAt && !rec.revokedAt) {
+      rec.revokedAt = now();
+      await s.setJSON(CHECK_PREFIX + rec.id, rec);
+    }
+    return json(200, { ok: true, check: staffView(rec, now()) });
+  }
+
+  if (action === "delete") {
+    await deleteCheck(s, rec.id);
+    return json(200, { ok: true });
+  }
+
+  // One part of one photograph or of the video, as raw bytes. The console asks for each
+  // part in turn and joins them in the browser.
+  if (action === "media") {
+    const item = String(body.item || "");
+    const part = parseInt(body.part, 10);
+    const meta = rec.items && rec.items[item];
+    if (!meta || !(part >= 0 && part < meta.parts)) return json(404, { ok: false, error: "That file is not there." });
+    const bytes = await s.get(MEDIA_PREFIX + rec.id + "/" + item + "/" + part, { type: "arrayBuffer" });
+    if (!bytes) return json(404, { ok: false, error: "That file is not there." });
+    return new Response(bytes, { status: 200, headers: { "content-type": meta.type, "cache-control": "no-store" } });
+  }
+
+  return json(400, { ok: false, error: "Unknown action." });
+}
+
+/* ------------------------------------------------------------------ buyer side */
+
+const GONE = "This link is no longer active. Please ask for a new one.";
+
+async function liveRecord(s, token, now, allowCompleted) {
+  const bad = { fail: json(404, { ok: false, error: "This link is not valid." }) };
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ""))) return bad;
+  const ptr = await s.get(TOKEN_PREFIX + token, { type: "json", consistency: "strong" });
+  const rec = ptr && (await s.get(CHECK_PREFIX + ptr.id, { type: "json", consistency: "strong" }));
+  if (!rec || rec.token !== token) return bad;
+  const state = stateOf(rec, now);
+  if (state === "revoked" || state === "expired") return { fail: json(410, { ok: false, error: GONE }) };
+  if (state === "completed" && !allowCompleted) {
+    return { fail: json(409, { ok: false, error: "This check has already been completed." }) };
+  }
+  return { rec };
+}
+
+async function buyerUpload(request, deps) {
+  const { store: s, now } = deps;
+  const { rec, fail } = await liveRecord(s, request.headers.get("x-collect-token"), now());
+  if (fail) return fail;
+  if (!rec.consentAt) return json(409, { ok: false, error: "Consent has not been given." });
+
+  const item = String(request.headers.get("x-collect-item") || "");
+  const allowed = ITEMS[item];
+  if (!allowed) return json(400, { ok: false, error: "Unknown item." });
+  const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!allowed.includes(type)) return json(415, { ok: false, error: "That kind of file is not accepted here." });
+
+  const part = parseInt(request.headers.get("x-collect-part"), 10);
+  const parts = parseInt(request.headers.get("x-collect-parts"), 10);
+  if (!(parts >= 1 && parts <= MAX_PARTS) || !(part >= 0 && part < parts)) {
+    return json(400, { ok: false, error: "The upload was not understood." });
+  }
+  // The code is issued by the server immediately before recording, so a video cannot be
+  // accepted without one having been shown to the buyer.
+  if (item === "video" && !rec.code) return json(409, { ok: false, error: "No code has been issued for the video." });
+
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength) return json(400, { ok: false, error: "The upload was empty." });
+  if (bytes.byteLength > MAX_PART_BYTES) return json(413, { ok: false, error: "That upload is too large." });
+
+  const base = MEDIA_PREFIX + rec.id + "/" + item + "/";
+  await s.set(base + part, bytes);
+
+  if (!rec.uploads) rec.uploads = {};
+  const running = part === 0 ? { bytes: 0 } : (rec.uploads[item] || { bytes: 0 });
+  running.bytes += bytes.byteLength;
+  rec.uploads[item] = running;
+
+  if (part === parts - 1) {
+    // A retake may be shorter than what it replaces: clear any parts left over.
+    for (const key of await listKeys(s, base)) {
+      if (parseInt(key.slice(base.length), 10) >= parts) await s.delete(key);
+    }
+    rec.items[item] = { parts, type, bytes: running.bytes, at: now() };
+    delete rec.uploads[item];
+  }
+  await s.setJSON(CHECK_PREFIX + rec.id, rec);
+  return json(200, { ok: true, received: part, done: doneMap(rec) });
+}
+
+async function buyerAction(body, request, context, deps) {
+  const { store: s, now } = deps;
+  const action = body && body.action;
+  const { rec, fail } = await liveRecord(s, body && body.token, now(), action === "open");
+  if (fail) return fail;
+  const save = () => s.setJSON(CHECK_PREFIX + rec.id, rec);
+
+  if (action === "open") {
+    if (!rec.openedAt) {
+      rec.openedAt = now();
+      rec.device = String(request.headers.get("user-agent") || "").slice(0, 300);
+      await save();
+    }
+    return json(200, buyerView(rec, now()));
+  }
+
+  if (action === "consent") {
+    if (!rec.consentAt) { rec.consentAt = now(); await save(); }
+    return json(200, buyerView(rec, now()));
+  }
+
+  if (!rec.consentAt) return json(409, { ok: false, error: "Consent has not been given." });
+
+  if (action === "location") {
+    const lat = Number(body.lat), lng = Number(body.lng), accuracy = Number(body.accuracy);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return json(400, { ok: false, error: "The location was not understood." });
+    }
+    const distance = Math.round(metresBetween(lat, lng, rec.target.lat, rec.target.lng));
+    rec.location = {
+      lat, lng,
+      accuracy: Number.isFinite(accuracy) ? Math.round(accuracy) : null,
+      distance,
+      verdict: locationVerdict(distance),
+      at: now(),
+    };
+    // Where the network thinks the phone is. Coarse, and wrong for anyone on mobile data
+    // routed through another city, so it is shown to staff as context and never scored.
+    const geo = context && context.geo;
+    if (geo && (geo.city || geo.country)) {
+      rec.network = { city: geo.city || "", country: (geo.country && (geo.country.name || geo.country.code)) || "" };
+    }
+    await save();
+    return json(200, { ok: true, done: doneMap(rec) });
+  }
+
+  if (action === "code") {
+    rec.code = String(1000 + (randomBytes(2).readUInt16BE(0) % 9000));
+    rec.codeAt = now();
+    await save();
+    return json(200, { ok: true, code: rec.code });
+  }
+
+  if (action === "complete") {
+    const done = doneMap(rec);
+    if (Object.keys(done).some((k) => !done[k])) {
+      return json(409, { ok: false, error: "Some steps are not finished yet.", done });
+    }
+    const given = (body && body.confirm) || {};
+    if (!CONFIRMATIONS.every((k) => given[k] === true)) {
+      return json(409, { ok: false, error: "Please tick every box to finish.", done });
+    }
+    rec.completedAt = now();
+    rec.confirmed = { at: rec.completedAt };
+    for (const k of CONFIRMATIONS) rec.confirmed[k] = true;
+    await save();
+    return json(200, { ok: true, completed: true });
+  }
+
+  return json(400, { ok: false, error: "Unknown action." });
+}
+
+/* ------------------------------------------------------------------ entry point */
+
+const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media"];
+
+// deps: { store, secret, geocode, now }
+export async function handle(request, context, deps) {
+  if (!deps.secret) {
+    return json(503, { ok: false, error: "This site has no KEYWITNESS_SHARED_SECRET set, so it refuses to answer." });
+  }
+  if (request.method !== "POST") return json(405, { ok: false, error: "POST only." });
+
+  try {
+    // An upload is recognised by its headers, because its body is the file itself.
+    if (request.headers.get("x-collect-item")) return await buyerUpload(request, deps);
+
+    let body;
+    try { body = await request.json(); } catch (e) {
+      return json(400, { ok: false, error: "Expected a JSON body." });
+    }
+    // Staff actions carry the staff secret. Buyer actions carry only their token. The
+    // two sets of action names do not overlap.
+    if (STAFF_ACTIONS.includes(body && body.action)) {
+      if (request.headers.get("x-keywitness-secret") !== deps.secret) {
+        return json(401, { ok: false, error: "Not authorised." });
+      }
+      return await staffAction(body, deps);
+    }
+    return await buyerAction(body, request, context, deps);
+  } catch (err) {
+    return json(502, { ok: false, error: "Something went wrong: " + (err && err.message) });
+  }
+}
