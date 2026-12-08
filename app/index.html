@@ -615,9 +615,11 @@ async function buildRecord(k) {
 
   section("Review");
   y += pdf.paragraph(L, y, "Only the location above is scored. Whether the photographs show the buyer, the vehicle and the " +
-    "dealership named in this record is a judgement for the person reviewing them.", W, { size: 9.5, grey: 0.25 }) + 16;
-  pdf.text(L, y, "Reviewed by", { size: 9.5, grey: 0.4 }); pdf.line(L + 70, y + 2, L + 270, y + 2, { grey: 0.6 });
-  pdf.text(L + 300, y, "Date", { size: 9.5, grey: 0.4 }); pdf.line(L + 330, y + 2, L + W, y + 2, { grey: 0.6 });
+    "dealership named in this record is a judgement for the person reviewing them.", W, { size: 9.5, grey: 0.25 }) + 8;
+  // Whoever is signed in and produces the record is named on it as the reviewer, with the
+  // time. No line to sign: a printed copy with an empty signature box is a record nobody
+  // completed.
+  row("Reviewed by", (who || "Not recorded") + " on " + when(new Date().toISOString()));
 
   // The photographs, two to a row, each with what it has to be compared with.
   const pictures = [];
