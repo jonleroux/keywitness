@@ -15,6 +15,11 @@ dealership with the vehicle, the buyer uses their own phone to:
 Staff watch the check arrive in the console, which refreshes by itself, and review what
 was sent beside what it has to be compared with.
 
+A completed check can be downloaded as a PDF record, to be filed with the deal wherever
+the deal is kept. That is how KeyWitness fits beside a lender's own systems without being
+wired into them. The PDF holds the facts of the check, the three photographs and one
+frame from the video. It is built in the browser, so nothing extra is sent anywhere.
+
 ## What it does and does not decide
 
 Only the location is scored: within 0.25 km of the dealership's postcode is a pass, up to
@@ -33,6 +38,7 @@ proof, which is why the photographs and the video sit beside it.
 | Staff console | `app/index.html` |
 | Buyer's page | `app/collect/index.html` |
 | White label settings | `app/brand.js` |
+| PDF writer | `app/assets/pdfwrite.js` |
 | Server logic | `netlify/lib/core.mjs` |
 | API endpoint | `netlify/functions/collect.mjs` |
 | Staff password check | `netlify/functions/unlock.mjs` |

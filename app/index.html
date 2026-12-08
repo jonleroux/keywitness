@@ -172,7 +172,11 @@ footer .powered{color:var(--muted)}
     <h2>What the buyer has sent</h2>
     <p class="note">Only the location is scored. Everything else is a question for you: look at each photograph and play the video before releasing any funds.</p>
     <div id="dRows"></div>
-    <div class="row"><button id="dShow" class="hidden">Show photos and video</button></div>
+    <div class="row">
+      <button id="dShow" class="hidden">Show photos and video</button>
+      <button id="dPdf" class="primary hidden">Download PDF record</button>
+    </div>
+    <div id="dPdfMsg"></div>
     <div class="media" id="dMedia"></div>
   </div>
 
@@ -189,6 +193,7 @@ footer .powered{color:var(--muted)}
 
 <footer><a class="powered" href="https://orfe.ai" target="_blank" rel="noopener">Powered by <img src="assets/orfe-logo.png" alt="orfe.ai"></a></footer>
 
+<script src="assets/pdfwrite.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -437,6 +442,7 @@ function render(k) {
       "and authorise " + (k.lenderName || B.company || "the lender") + " to release the funds to " + k.dealerName + "."));
   }
   $("dShow").classList.toggle("hidden", !received);
+  $("dPdf").classList.toggle("hidden", k.state !== "completed");
 
   // While the buyer is still going, look again every few seconds so the result arrives
   // without anyone pressing a button.
@@ -499,6 +505,181 @@ $("dShow").addEventListener("click", async () => {
     }
   }
   $("dShow").disabled = false;
+});
+
+/* ---------------------------------------------------------------- the PDF record */
+
+// A completed check as a document that can be filed with the deal, wherever the deal is
+// kept. It is built here in the browser from what is already on screen, so nothing extra
+// is sent anywhere. The video is too large to put in a document; one frame from it is.
+
+function jpegFromCanvas(canvas) {
+  return new Promise((resolve) => canvas.toBlob(async (b) => resolve(b ? new Uint8Array(await b.arrayBuffer()) : null), "image/jpeg", 0.85));
+}
+
+// One frame from about a third of the way through the video, or null if the browser
+// cannot produce one. The record is still worth having without it.
+function videoFrame(blob) {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    const url = URL.createObjectURL(blob);
+    let done = false;
+    const finish = (out) => { if (done) return; done = true; URL.revokeObjectURL(url); resolve(out); };
+    setTimeout(() => finish(null), 8000);
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.onerror = () => finish(null);
+    v.onloadeddata = () => { try { v.currentTime = Math.min(4, (isFinite(v.duration) ? v.duration : 3) / 3); } catch (e) { finish(null); } };
+    v.onseeked = async () => {
+      if (!v.videoWidth) return finish(null);
+      const scale = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      finish(await jpegFromCanvas(c));
+    };
+    v.src = url;
+  });
+}
+
+// The writer handles Latin-1. Anything else becomes a question mark instead of breaking
+// the file, and typographic quotes are straightened.
+function plain(s) {
+  return String(s == null ? "" : s).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+    .replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+}
+
+async function buildRecord(k) {
+  const pdf = new PDF();
+  const L = 46, W = PAGE_W - 92, who = sessionStorage.getItem(WHO_KEY) || "";
+  const lender = k.lenderName || B.company || "";
+  let y = 0;
+
+  const head = () => {
+    pdf.text(L, 52, plain(B.product || "KeyWitness"), { size: 18, bold: true });
+    pdf.text(L + W, 52, "Handover check record", { size: 11, grey: 0.4, align: "right" });
+    pdf.line(L, 62, L + W, 62, { width: 1.2 });
+    y = 86;
+  };
+  const section = (title) => { pdf.text(L, y, title.toUpperCase(), { size: 8.5, bold: true, grey: 0.35 }); y += 14; };
+  const row = (label, value) => {
+    pdf.text(L, y, label, { size: 9.5, grey: 0.4 });
+    y += Math.max(15, pdf.paragraph(L + 150, y, plain(value) || "Not recorded", W - 150, { size: 9.5 }) + 2);
+  };
+
+  head();
+  section("The deal");
+  row("Buyer", k.buyerName);
+  row("Vehicle registration", k.reg);
+  row("Dealer", k.dealerName);
+  row("Dealership postcode", k.postcode);
+  if (lender) row("Lender", lender);
+  if (k.reference) row("Reference", k.reference);
+  y += 8;
+
+  section("The check");
+  row("Link created", when(k.createdAt) + (k.createdBy ? " by " + k.createdBy : ""));
+  row("Opened by the buyer", when(k.openedAt));
+  row("Consent given", when(k.consentAt));
+  row("Completed", when(k.completedAt));
+  y += 8;
+
+  section("Location");
+  if (k.location) {
+    const l = k.location;
+    row("Result", l.verdict === "pass" ? "PASS: within 0.25 km of the dealership postcode"
+      : l.verdict === "refer" ? "REFER: between 0.25 km and 1 km from the dealership postcode"
+      : "FAIL: more than 1 km from the dealership postcode");
+    row("Distance", km(l.distance) + ", measured to the centre of the postcode and not to the front door");
+    row("Phone accuracy", l.accuracy == null ? "Not reported" : "Within " + metres(l.accuracy));
+    row("Position captured", l.lat.toFixed(6) + ", " + l.lng.toFixed(6) + " at " + when(l.at));
+    if (k.network && k.network.city) row("Network location", k.network.city + (k.network.country ? ", " + k.network.country : "") + " (a rough guide only)");
+  } else row("Result", "No location was recorded");
+  y += 8;
+
+  section("Video");
+  row("Code issued", (k.code || "None") + (k.codeAt ? " at " + when(k.codeAt) : ""));
+  row("Video", (k.items && k.items.video ? "Received " + when(k.items.video.at) + ". " : "") +
+    "The buyer was asked to say the code aloud while walking around the vehicle. The video is held in " +
+    plain(B.product || "KeyWitness") + " and is not part of this document. One frame from it is on the next page.");
+  y += 8;
+
+  section("The buyer's own confirmations");
+  if (k.confirmed) {
+    row("Ticked on their phone", when(k.confirmed.at));
+    for (const line of ["I have seen the vehicle in person today.",
+                        "I am happy with the vehicle and have no concerns to report.",
+                        "I wish to proceed with the purchase.",
+                        "I authorise " + (lender || "the lender") + " to release the funds to " + k.dealerName + "."]) row("Confirmed", line);
+  } else row("Confirmations", "None recorded");
+  y += 8;
+
+  section("Review");
+  y += pdf.paragraph(L, y, "Only the location above is scored. Whether the photographs show the buyer, the vehicle and the " +
+    "dealership named in this record is a judgement for the person reviewing them.", W, { size: 9.5, grey: 0.25 }) + 16;
+  pdf.text(L, y, "Reviewed by", { size: 9.5, grey: 0.4 }); pdf.line(L + 70, y + 2, L + 270, y + 2, { grey: 0.6 });
+  pdf.text(L + 300, y, "Date", { size: 9.5, grey: 0.4 }); pdf.line(L + 330, y + 2, L + W, y + 2, { grey: 0.6 });
+
+  // The photographs, two to a row, each with what it has to be compared with.
+  const pictures = [];
+  for (const [key, label, compare] of itemsOf(k)) {
+    const meta = (k.items || {})[key];
+    if (!meta) continue;
+    try {
+      const blob = await fetchBlob(key, meta);
+      const bytes = key === "video" ? await videoFrame(blob) : new Uint8Array(await blob.arrayBuffer());
+      const img = bytes && pdf.addJpeg(bytes);
+      pictures.push({ label: key === "video" ? "One frame from the walk-around video" : label, compare, img, at: meta.at });
+    } catch (e) {
+      pictures.push({ label, compare, img: null, at: meta.at });
+    }
+  }
+  if (pictures.length) {
+    pdf.newPage(); head();
+    section("What the buyer sent");
+    const colW = (W - 20) / 2, boxH = 250;
+    pictures.forEach((p, i) => {
+      const x = L + (i % 2) * (colW + 20), top = y + Math.floor(i / 2) * (boxH + 78);
+      pdf.text(x, top, plain(p.label), { size: 10, bold: true });
+      pdf.text(x, top + 12, "Received " + when(p.at), { size: 8, grey: 0.45 });
+      const capH = pdf.paragraph(x, top + 24, plain(p.compare), colW, { size: 8.5, grey: 0.3 });
+      const it = top + 24 + capH + 4;
+      if (p.img) {
+        const s = Math.min(colW / p.img.width, boxH / p.img.height);
+        pdf.drawImage(p.img.name, x, it, p.img.width * s, p.img.height * s);
+      } else {
+        pdf.rect(x, it, colW, 60, { stroke: 0.7 });
+        pdf.text(x + 10, it + 34, "This picture could not be included.", { size: 9, grey: 0.4 });
+      }
+    });
+  }
+
+  const made = "Produced from " + plain(B.product || "KeyWitness") + " on " + when(new Date().toISOString()) + (who ? " by " + plain(who) : "") + ".";
+  pdf.pages.forEach((ops, i) => {
+    pdf.ops = ops;
+    pdf.line(L, PAGE_H - 54, L + W, PAGE_H - 54, { grey: 0.8 });
+    pdf.text(L, PAGE_H - 40, made, { size: 8, grey: 0.45 });
+    pdf.text(L, PAGE_H - 29, "This document contains personal data, including photographs and a location. Store and share it accordingly.", { size: 8, grey: 0.45 });
+    pdf.text(L + W, PAGE_H - 40, "Page " + (i + 1) + " of " + pdf.pages.length, { size: 8, grey: 0.45, align: "right" });
+  });
+  return pdf.build();
+}
+
+$("dPdf").addEventListener("click", async () => {
+  const k = current, btn = $("dPdf");
+  btn.disabled = true; btn.textContent = "Preparing...";
+  say($("dPdfMsg"), "", "");
+  try {
+    const bytes = await buildRecord(k);
+    const name = [B.product || "KeyWitness", k.reg, k.buyerName, String(k.completedAt).slice(0, 10)].join(" ")
+      .replace(/[^A-Za-z0-9 ._-]/g, "").replace(/\s+/g, " ").trim() + ".pdf";
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    const a = el("a"); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    say($("dPdfMsg"), "error", "The PDF could not be produced: " + e.message + ".");
+  }
+  btn.disabled = false; btn.textContent = "Download PDF record";
 });
 
 $("dCopy").addEventListener("click", async () => {
