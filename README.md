@@ -17,7 +17,7 @@ was sent beside what it has to be compared with.
 
 ## What it does and does not decide
 
-Only the location is scored: within 250 m of the dealership's postcode is a pass, up to
+Only the location is scored: within 0.25 km of the dealership's postcode is a pass, up to
 1 km is a refer, further is a fail. That is the centre of a postcode, not a front door.
 
 Everything else is shown as a question for a person. KeyWitness never approves or

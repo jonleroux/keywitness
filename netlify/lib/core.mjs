@@ -113,11 +113,14 @@ function doneMap(rec) {
   };
 }
 
-// What the buyer's phone is allowed to know: a first name and how far through it is.
+// What the buyer's phone is allowed to know: their first name, the dealer they are
+// buying from (which they know already, and which they confirm on the last screen), and
+// how far through they are. Never where the dealer is, and never a result.
 function buyerView(rec, now) {
   return {
     ok: true,
     firstName: rec.firstName,
+    dealerName: rec.dealerName,
     consented: !!rec.consentAt,
     completed: stateOf(rec, now) === "completed",
     done: doneMap(rec),

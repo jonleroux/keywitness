@@ -57,7 +57,7 @@ button:disabled{opacity:.45}
 .pair{display:flex;gap:10px}
 .pair button{flex:1;padding-left:6px;padding-right:6px}
 .cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
-.cam video.mirror{transform:scaleX(-1)}
+.cam video.mirror,.cam img.mirror{transform:scaleX(-1)}
 .overlay{position:absolute;left:0;right:0;top:0;padding:10px;background:rgba(0,0,0,.6);color:#fff;text-align:center;font-weight:700;display:none}
 .overlay big{display:block;font-size:34px;letter-spacing:.2em}
 .msg{padding:12px;border-radius:6px;font-size:15px;margin:10px 0;display:none;border-left:3px solid}
@@ -162,7 +162,7 @@ body.welcome main{padding:0}
     <div class="step">Step 2 of 5</div>
     <h1>Take a selfie</h1>
     <p>Face the camera with nothing covering your face. Good light helps.</p>
-    <div class="cam"><video id="v-selfie" class="mirror" playsinline muted autoplay></video><img id="i-selfie" alt="Your selfie" style="display:none"></div>
+    <div class="cam"><video id="v-selfie" class="mirror" playsinline muted autoplay></video><img id="i-selfie" class="mirror" alt="Your selfie" style="display:none"></div>
     <div class="msg" id="m-selfie"></div>
     <button id="b-selfie">Take photo</button>
     <div class="pair">
@@ -229,7 +229,7 @@ body.welcome main{padding:0}
     <label class="check"><input type="checkbox" class="c-confirm" data-k="viewed"><span>I have seen the vehicle in person today.</span></label>
     <label class="check"><input type="checkbox" class="c-confirm" data-k="happy"><span>I am happy with the vehicle and have no concerns to report.</span></label>
     <label class="check"><input type="checkbox" class="c-confirm" data-k="proceed"><span>I wish to proceed with the purchase.</span></label>
-    <label class="check"><input type="checkbox" class="c-confirm" data-k="authorise"><span>I authorise <span data-brand="company"></span> to release the funds to the dealer.</span></label>
+    <label class="check"><input type="checkbox" class="c-confirm" data-k="authorise"><span>I authorise the release of the funds to <span id="dealer-name">the dealer</span>.</span></label>
     <div class="msg" id="m-confirm"></div>
     <button id="b-confirm" disabled>Confirm and finish</button>
   </div>
@@ -345,6 +345,7 @@ body.welcome main{padding:0}
     api({action:"open"}).then(function(o){
       if(!o.ok){stop(o.error||"Please contact "+WHO+".");return;}
       $("w-name").textContent=o.firstName||"";
+      if(o.dealerName){$("dealer-name").textContent=o.dealerName;}
       if(/FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|Snapchat/i.test(navigator.userAgent)){$("m-inapp").classList.add("on");}
       resume(o);
     });
@@ -454,6 +455,10 @@ body.welcome main{padding:0}
       var scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
       var c=document.createElement("canvas");
       c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);
+      // The frame is saved exactly as the camera took it: the right way round, as another
+      // person would see the buyer and as their ID photograph shows them. Only what the
+      // buyer is SHOWN is mirrored (the live view, and the still after it), because a
+      // selfie that flips the moment it is taken looks to its subject like a mistake.
       c.getContext("2d").drawImage(v,0,0,c.width,c.height);
       c.toBlob(resolve,"image/jpeg",0.85);
     });

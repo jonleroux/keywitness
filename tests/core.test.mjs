@@ -89,7 +89,8 @@ test("the whole journey, and what the buyer is and is not told", async () => {
   const token = tokenOf(made);
 
   const opened = await t.call({ action: "open", token });
-  assert.deepEqual(Object.keys(opened.out).sort(), ["completed", "consented", "done", "firstName", "ok"]);
+  assert.deepEqual(Object.keys(opened.out).sort(), ["completed", "consented", "dealerName", "done", "firstName", "ok"]);
+  assert.equal(opened.out.dealerName, "Alton Motors");
   assert.equal(opened.out.firstName, "Jane");
 
   assert.equal((await t.call({ action: "location", token, lat: 51.15, lng: -0.975 })).status, 409);   // no consent yet

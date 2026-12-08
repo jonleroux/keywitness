@@ -203,6 +203,11 @@ let poll = null;
 function when(iso) {
   return iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
 }
+// Distances are shown in kilometres, because "54 m" reads at a glance as 54 miles. Three
+// decimals, so that 999 m and 1,001 m do not both read "1.00 km" when one refers and the
+// other fails. Phone accuracy is a small number and stays in metres, spelled out.
+function km(m) { return (m / 1000).toFixed(3) + " km"; }
+function metres(m) { return m + (m === 1 ? " metre" : " metres"); }
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -402,12 +407,12 @@ function render(k) {
   if (k.location) {
     const l = k.location;
     const row = checkRow(l.verdict === "pass" ? "ok" : l.verdict === "refer" ? "ask" : "bad",
-      "Location: " + l.distance.toLocaleString("en-GB") + " m from the dealership postcode, " + k.postcode,
-      (l.verdict === "pass" ? "Within 250 m. " : l.verdict === "refer"
-        ? "Between 250 m and 1 km. Look at the map before relying on it. "
+      "Location: " + km(l.distance) + " from the dealership postcode, " + k.postcode,
+      (l.verdict === "pass" ? "Within 0.25 km. " : l.verdict === "refer"
+        ? "Between 0.25 km and 1 km. Look at the map before relying on it. "
         : "More than 1 km away. The buyer does not appear to be at the dealership. ") +
       "Measured to the centre of the postcode, not to the front door. Phone accuracy " +
-      (l.accuracy == null ? "not reported" : "within " + l.accuracy + " m") + ". Captured " + when(l.at) + "." +
+      (l.accuracy == null ? "not reported" : "within " + metres(l.accuracy)) + ". Captured " + when(l.at) + "." +
       (k.network && k.network.city ? " The network places the phone near " + k.network.city + ", which is only a rough guide." : "") + " ");
     const a = el("a", "", "Open the captured position on a map");
     a.href = "https://www.google.com/maps?q=" + l.lat.toFixed(6) + "," + l.lng.toFixed(6);
@@ -426,7 +431,7 @@ function render(k) {
   if (k.confirmed) {
     rows.appendChild(checkRow("ok", "Buyer's own confirmation, ticked on their phone " + when(k.confirmed.at),
       "They have seen the vehicle in person, are happy with it and have no concerns to report, wish to proceed, " +
-      "and authorise the funds to be released to the dealer."));
+      "and authorise the release of the funds to " + k.dealerName + "."));
   }
   $("dShow").classList.toggle("hidden", !received);
 
