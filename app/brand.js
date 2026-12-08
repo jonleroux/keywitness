@@ -14,6 +14,10 @@
 //                every mention of calling for help disappears
 //   logo         path to a logo for light backgrounds, e.g. "/assets/client-logo.png"
 //   logoInverse  path to a white logo for the dark welcome banner
+//   favicon      path to the small icon shown in the browser tab
+//   fontFamily   the name of the brand typeface, and `fonts` the files for it, which are
+//                served from this site so that no visitor's phone has to fetch a font
+//                from anybody else. Leave both out and the phone's own font is used
 //   primary      the main dark colour: banner, buttons, headings
 //   accent       the highlight colour: progress bar and underline
 //   accentText   a darker shade of the accent, for small text on white
@@ -24,11 +28,18 @@ window.BRAND = {
   company: "KeyWitness Demo",
   demoLender: true,
   helpline: "",
-  logo: "",
-  logoInverse: "",
-  primary: "#13233a",
-  accent: "#fd5a19",
-  accentText: "#b5400d",
-  tint: "#eef1f5",
-  background: "#f4f5f7"
+  logo: "/assets/keywitness-logo.svg",
+  logoInverse: "/assets/keywitness-logo-white.svg",
+  favicon: "/assets/favicon.svg",
+  fontFamily: "IBM Plex Sans",
+  fonts: [
+    { weight: 400, src: "/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" },
+    { weight: 600, src: "/assets/fonts/ibm-plex-sans-latin-600-normal.woff2" }
+  ],
+  // The KeyWitness identity, "Handover in evergreen".
+  primary: "#16382F",     // Evergreen
+  accent: "#2E9E6B",      // Fern: graphics only, never text
+  accentText: "#1F7049",  // Deep fern: small text on white
+  tint: "#E3F4EB",        // Fern tint
+  background: "#F7F8F4"   // Soft paper
 };

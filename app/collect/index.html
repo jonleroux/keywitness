@@ -21,13 +21,19 @@
 (function(){var b=window.BRAND||{},r=document.documentElement.style;
 [["--primary","primary"],["--accent","accent"],["--accent-text","accentText"],["--tint","tint"],["--bg","background"]]
 .forEach(function(p){if(b[p[1]]){r.setProperty(p[0],b[p[1]]);}});
+
+if(b.fontFamily&&b.fonts){var s=document.createElement("style");
+s.textContent=b.fonts.map(function(f){return '@font-face{font-family:"'+b.fontFamily+'";font-weight:'+f.weight+';font-style:normal;font-display:swap;src:url("'+f.src+'") format("woff2")}';}).join("");
+document.head.appendChild(s);r.setProperty("--font",'"'+b.fontFamily+'"');}
+if(b.favicon){var l=document.createElement("link");l.rel="icon";l.href=b.favicon;document.head.appendChild(l);}
 document.title=(b.company||b.product||"")+" handover check";})();
 </script>
 <style>
 :root{--primary:#13233a;--accent:#fd5a19;--accent-text:#b5400d;--tint:#eef1f5;--bg:#f4f5f7;--card:#fff;--ink:#1b2027;--muted:#5b6470;--line:#dde1e6;--ok:#1d5e3a;--okbg:#eef7f1;--warn:#8a6100;--warnbg:#fdf8ed;--bad:#a4262c;--badbg:#fdf3f3}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.45}
+button,input,textarea{font-family:inherit}
+body{font-family:var(--font,system-ui),-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.45}
 header{background:#fff;border-bottom:3px solid var(--accent);padding:14px 18px;display:flex;align-items:center;gap:14px}
 header img{height:30px;width:auto;display:block}
 .wordmark{font-size:20px;font-weight:800;letter-spacing:-.01em;color:var(--primary)}
