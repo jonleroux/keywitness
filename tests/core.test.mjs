@@ -52,7 +52,7 @@ function setup() {
     }), {}, deps);
     return { status: res.status, out: await res.json() };
   };
-  return { store, call, staff, upload, tick: (ms) => { clock += ms; } };
+  return { store, deps, call, staff, upload, tick: (ms) => { clock += ms; } };
 }
 const tokenOf = (check) => check.path.split("#")[1];
 const ALL = { viewed: true, happy: true, proceed: true, authorise: true };
@@ -163,4 +163,33 @@ test("a far-away phone fails, and deleting a check removes every trace", async (
   await t.staff({ action: "delete", id: made.id });
   assert.equal(t.store.m.size, 0);
   assert.equal((await t.call({ action: "open", token })).status, 404);
+});
+
+test("clearing old storage empties the old store and leaves the current one alone", async () => {
+  const t = setup();
+  const made = await t.staff(DEAL);
+  assert.equal(made.status, 200);
+
+  const legacy = fakeStore();
+  await legacy.setJSON("check/oldone1", { id: "oldone1" });
+  await legacy.set("media/oldone1/selfie/0", "bytes");
+  await legacy.setJSON("token/abc", { id: "oldone1" });
+  t.deps.legacyStore = legacy;
+
+  // Needs the staff secret.
+  assert.equal((await t.call({ action: "legacy", clear: true })).status, 401);
+  assert.equal(legacy.m.size, 3);
+
+  // Asking without clear only counts.
+  const seen = await t.staff({ action: "legacy" });
+  assert.deepEqual([seen.out.checks, seen.out.remaining], [1, 3]);
+  assert.equal(legacy.m.size, 3);
+
+  const done = await t.staff({ action: "legacy", clear: true });
+  assert.deepEqual([done.out.removed, done.out.remaining], [3, 0]);
+  assert.equal(legacy.m.size, 0);
+
+  // The current store still has the check made above.
+  const list = await t.staff({ action: "list" });
+  assert.equal(list.out.rows.length, 1);
 });

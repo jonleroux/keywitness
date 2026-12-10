@@ -11,6 +11,10 @@ const STORE_REGION = "eu-central-1";
 export default async (request, context) =>
   handle(request, context, {
     store: getStore({ name: "keywitness-checks", consistency: "strong", region: STORE_REGION }),
+    // Where evidence was kept before the move to Frankfurt. Used only by the staff
+    // "clear old storage" action, so that nothing is left behind in the United States.
+    // Opened exactly as it was then, with no region, so it reaches the same place.
+    legacyStore: getStore({ name: "keywitness-checks", consistency: "strong" }),
     secret: process.env.KEYWITNESS_SHARED_SECRET,
     geocode: geocodePostcode,
     now: () => new Date().toISOString(),

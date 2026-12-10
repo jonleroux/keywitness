@@ -32,6 +32,7 @@ export const REFER_METRES = 1000;
 export const MAX_PART_BYTES = 3 * 1024 * 1024;
 export const MAX_PARTS = 12;
 export const LIST_LIMIT = 200;
+export const LEGACY_BATCH = 150;      // old-region entries deleted per request
 
 // What the buyer ticks on the last screen. All four, or the check is not complete.
 export const CONFIRMATIONS = ["viewed", "happy", "proceed", "authorise"];
@@ -229,6 +230,20 @@ async function staffAction(body, deps) {
     return json(200, { ok: true, rows });
   }
 
+  // Evidence used to be kept in a different storage region. This reports what is left
+  // there and, when asked, deletes it for good. It never touches the current store.
+  if (action === "legacy") {
+    const old = deps.legacyStore;
+    if (!old) return json(200, { ok: true, checks: 0, remaining: 0 });
+    const keys = await listKeys(old, "");
+    if (body.clear !== true) {
+      return json(200, { ok: true, checks: keys.filter((k) => k.startsWith(CHECK_PREFIX)).length, remaining: keys.length });
+    }
+    const batch = keys.slice(0, LEGACY_BATCH);
+    for (const key of batch) await old.delete(key);
+    return json(200, { ok: true, removed: batch.length, remaining: keys.length - batch.length });
+  }
+
   const rec = await loadCheck(s, body.id);
   if (!rec) return json(404, { ok: false, error: "That check could not be found." });
 
@@ -399,9 +414,9 @@ async function buyerAction(body, request, context, deps) {
 
 /* ------------------------------------------------------------------ entry point */
 
-const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media"];
+const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy"];
 
-// deps: { store, secret, geocode, now }
+// deps: { store, secret, geocode, now, legacyStore? }
 export async function handle(request, context, deps) {
   if (!deps.secret) {
     return json(503, { ok: false, error: "This site has no KEYWITNESS_SHARED_SECRET set, so it refuses to answer." });

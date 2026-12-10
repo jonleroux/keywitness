@@ -130,6 +130,10 @@ footer .powered{color:var(--muted)}
 <main>
 
 <section id="viewList">
+  <div id="legacyBox" class="msg warn hidden" style="margin:0 0 16px">
+    <span id="legacyText"></span>
+    <div class="row" style="margin-top:10px"><button type="button" id="legacyClear">Delete them permanently</button></div>
+  </div>
   <div class="panel">
     <h2>New handover check</h2>
     <p class="note">Enter the deal, create a link, and send it to the buyer when they are at the dealership with the vehicle. The link works once and lasts 48 hours.</p>
@@ -292,12 +296,41 @@ const VERDICT_CHIP = { pass: ["ok", "Pass"], refer: ["wait", "Refer"], fail: ["b
 
 function chip(pair) { return el("span", "chip " + pair[0], pair[1]); }
 
+// Checks made before evidence moved to Frankfurt are still in the old storage region.
+// Offer to delete them, once per visit.
+let legacyAsked = false;
+async function checkLegacy() {
+  if (legacyAsked) return;
+  legacyAsked = true;
+  const out = await api({ action: "legacy" });
+  if (!out.ok || !out.remaining) return;
+  const n = out.checks;
+  $("legacyText").textContent = "Old storage: " + n + " earlier " + (n === 1 ? "check is" : "checks are") +
+    " still held in the previous storage region in the United States. They no longer appear in this list.";
+  $("legacyBox").classList.remove("hidden");
+}
+async function clearLegacy() {
+  if (!window.confirm("Delete everything in the old storage for good? This cannot be undone.")) return;
+  const btn = $("legacyClear");
+  btn.disabled = true;
+  for (let i = 0; i < 40; i++) {
+    const out = await api({ action: "legacy", clear: true });
+    if (!out.ok) { $("legacyText").textContent = "That could not be finished: " + out.error; btn.disabled = false; return; }
+    $("legacyText").textContent = "Deleting old storage. " + out.remaining + " items left.";
+    if (!out.remaining) break;
+  }
+  $("legacyText").textContent = "Old storage is now empty.";
+  btn.classList.add("hidden");
+  $("legacyBox").className = "msg ok";
+}
+
 async function showList() {
   stopPoll(); clearMedia(); current = null;
   $("viewDetail").classList.add("hidden");
   $("viewList").classList.remove("hidden");
   const out = await api({ action: "list" });
   if (!out.ok) { say($("listMsg"), "error", out.error); return; }
+  checkLegacy();
   say($("listMsg"), "", "");
   const body = $("listBody");
   body.innerHTML = "";
@@ -316,6 +349,7 @@ async function showList() {
   $("listEmpty").classList.toggle("hidden", !!out.rows.length);
 }
 
+$("legacyClear").addEventListener("click", clearLegacy);
 $("newForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   $("nCreate").disabled = true;
