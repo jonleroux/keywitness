@@ -16,5 +16,6 @@ export default async (request, context) =>
     now: () => new Date().toISOString(),
   });
 
-// The function itself also runs in Frankfurt, so evidence is handled in the EU.
-export const config = { path: "/api/collect", region: "fra" };
+// The function runs in Netlify's default region. Choosing a function region needs a paid
+// Netlify plan; add region: "fra" here once the site is on one.
+export const config = { path: "/api/collect" };
