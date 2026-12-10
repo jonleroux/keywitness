@@ -61,6 +61,8 @@ buyers are never held alongside another's.
 2. Add an environment variable called `KEYWITNESS_SHARED_SECRET`. Its value is the staff
    password. Without it the site refuses to answer.
 3. Deploy. Evidence is kept in Netlify Blobs, which needs no setting up.
+   It is stored in Frankfurt (`eu-central-1`), set in `netlify/functions/collect.mjs`.
+   Changing that region does not move existing evidence.
 
 ## Things worth knowing
 

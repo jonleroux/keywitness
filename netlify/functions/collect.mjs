@@ -4,12 +4,17 @@
 import { getStore } from "@netlify/blobs";
 import { handle, geocodePostcode } from "../lib/core.mjs";
 
+// Evidence is held in Frankfurt, not in Netlify's default United States region. Every call
+// that opens this store must name the same region, or it would look in the wrong place.
+const STORE_REGION = "eu-central-1";
+
 export default async (request, context) =>
   handle(request, context, {
-    store: getStore({ name: "keywitness-checks", consistency: "strong" }),
+    store: getStore({ name: "keywitness-checks", consistency: "strong", region: STORE_REGION }),
     secret: process.env.KEYWITNESS_SHARED_SECRET,
     geocode: geocodePostcode,
     now: () => new Date().toISOString(),
   });
 
-export const config = { path: "/api/collect" };
+// The function itself also runs in Frankfurt, so evidence is handled in the EU.
+export const config = { path: "/api/collect", region: "fra" };
