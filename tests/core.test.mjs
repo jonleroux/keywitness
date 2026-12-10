@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handle, extractPostcode, locationVerdict } from "../netlify/lib/core.mjs";
+import { handle, extractPostcode, locationVerdict, retentionDays, deleteAfter } from "../netlify/lib/core.mjs";
 
 function fakeStore() {
   const m = new Map();
@@ -161,7 +161,8 @@ test("a far-away phone fails, and deleting a check removes every trace", async (
   await t.upload(token, "selfie", 0, 1, new Uint8Array([1]), "image/jpeg");
   assert.equal((await t.staff({ action: "status", id: made.id })).out.check.location.verdict, "fail");
   await t.staff({ action: "delete", id: made.id });
-  assert.equal(t.store.m.size, 0);
+  // Nothing about the buyer is left. Only the month's running count remains, which holds numbers alone.
+  assert.deepEqual([...t.store.m.keys()], ["usage/2026-12"]);
   assert.equal((await t.call({ action: "open", token })).status, 404);
 });
 
@@ -192,4 +193,38 @@ test("clearing old storage empties the old store and leaves the current one alon
   // The current store still has the check made above.
   const list = await t.staff({ action: "list" });
   assert.equal(list.out.rows.length, 1);
+});
+
+test("checks are deleted after the retention period, and the monthly count survives", async () => {
+  const t = setup();
+  t.deps.retentionDays = "30";
+  const DAY = 86400000;
+
+  const first = (await t.staff(DEAL)).out.check;       // never completed
+  const second = (await t.staff(DEAL)).out.check;
+  assert.equal(t.store.m.size, 5);                      // two checks, two tokens, one tally
+
+  // The link runs out after 48 hours; 29 days on from that, both are still there.
+  t.tick(2 * DAY + 29 * DAY);
+  assert.equal((await t.staff({ action: "list" })).out.rows.length, 2);
+
+  // Two more days and they are gone, tokens and all. Only the tally is left.
+  t.tick(2 * DAY);
+  const list = await t.staff({ action: "list" });
+  assert.equal(list.out.rows.length, 0);
+  assert.equal(list.out.retentionDays, 30);
+  assert.deepEqual([...t.store.m.keys()], ["usage/2026-12"]);
+  assert.equal((await t.staff({ action: "status", id: first.id })).status, 404);
+  assert.equal((await t.staff({ action: "status", id: second.id })).status, 404);
+
+  const usage = await t.staff({ action: "usage" });
+  assert.deepEqual(usage.out.months, [{ month: "2026-12", created: 2, completed: 0 }]);
+
+  // The count is for staff only.
+  assert.equal((await t.call({ action: "usage" })).status, 401);
+});
+
+test("the retention setting falls back to 30 days when it is missing or silly", () => {
+  assert.deepEqual([undefined, "", "0", "abc", "90", "99999"].map((v) => retentionDays({ retentionDays: v })), [30, 30, 30, 30, 90, 30]);
+  assert.equal(deleteAfter({ completedAt: "2026-12-10T10:00:00.000Z", expiresAt: "2026-12-09T00:00:00.000Z" }, 30), "2027-01-09T10:00:00.000Z");
 });

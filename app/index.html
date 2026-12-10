@@ -159,6 +159,17 @@ footer .powered{color:var(--muted)}
       <tbody id="listBody"></tbody>
     </table>
     <div id="listEmpty" class="empty hidden">No checks yet. Create the first one above.</div>
+    <p class="note" id="retentionNote" style="margin-top:14px"></p>
+  </div>
+
+  <div class="panel">
+    <h2>Usage</h2>
+    <p class="note">Checks completed each month. These totals are kept after the checks themselves are deleted.</p>
+    <table id="usageTable" class="hidden">
+      <thead><tr><th>Month</th><th>Links created</th><th>Checks completed</th></tr></thead>
+      <tbody id="usageBody"></tbody>
+    </table>
+    <div id="usageEmpty" class="empty hidden">Nothing counted yet.</div>
   </div>
 </section>
 
@@ -324,6 +335,24 @@ async function clearLegacy() {
   $("legacyBox").className = "msg ok";
 }
 
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+async function showUsage() {
+  const out = await api({ action: "usage" });
+  if (!out.ok) return;
+  const body = $("usageBody");
+  body.innerHTML = "";
+  for (const m of out.months) {
+    const tr = el("tr");
+    const parts = m.month.split("-");
+    tr.appendChild(el("td", "", MONTHS[parseInt(parts[1], 10) - 1] + " " + parts[0]));
+    tr.appendChild(el("td", "", String(m.created)));
+    tr.appendChild(el("td", "", String(m.completed)));
+    body.appendChild(tr);
+  }
+  $("usageTable").classList.toggle("hidden", !out.months.length);
+  $("usageEmpty").classList.toggle("hidden", !!out.months.length);
+}
+
 async function showList() {
   stopPoll(); clearMedia(); current = null;
   $("viewDetail").classList.add("hidden");
@@ -331,6 +360,9 @@ async function showList() {
   const out = await api({ action: "list" });
   if (!out.ok) { say($("listMsg"), "error", out.error); return; }
   checkLegacy();
+  showUsage();
+  $("retentionNote").textContent = "Each check, with its photographs, video and location, is deleted automatically " +
+    out.retentionDays + " days after it is completed.";
   say($("listMsg"), "", "");
   const body = $("listBody");
   body.innerHTML = "";

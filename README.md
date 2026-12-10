@@ -64,6 +64,17 @@ buyers are never held alongside another's.
    It is stored in Frankfurt (`eu-central-1`), set in `netlify/functions/collect.mjs`.
    Changing that region does not move existing evidence.
 
+## Retention and usage
+
+- Each check, with its photographs, video and location, is deleted automatically a set
+  number of days after it is completed (or after its link ran out or was cancelled, if it
+  never was). The default is 30. Set `KEYWITNESS_RETENTION_DAYS` on a client's Netlify site
+  to change it for that client. `netlify/functions/purge.mjs` runs the clear-out daily and
+  the staff list does the same on the way.
+- A running count of links created and checks completed is kept for each month, apart from
+  the checks, so it survives their deletion. It holds numbers only. The staff page shows it
+  under Usage, and it is what per check billing rests on.
+
 ## Things worth knowing
 
 - **The buyer's phone is told nothing useful.** It never receives the dealership's

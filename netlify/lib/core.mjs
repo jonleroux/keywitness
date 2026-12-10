@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 export const CHECK_PREFIX = "check/";     // check/<id>                 the record
 export const TOKEN_PREFIX = "token/";     // token/<token>              { id }
 export const MEDIA_PREFIX = "media/";     // media/<id>/<item>/<part>
+export const USAGE_PREFIX = "usage/";     // usage/<YYYY-MM>            { created, completed }
 
 export const LINK_HOURS = 48;
 export const PASS_METRES = 250;
@@ -32,6 +33,7 @@ export const REFER_METRES = 1000;
 export const MAX_PART_BYTES = 3 * 1024 * 1024;
 export const MAX_PARTS = 12;
 export const LIST_LIMIT = 200;
+export const DEFAULT_RETENTION_DAYS = 30;
 export const LEGACY_BATCH = 150;      // old-region entries deleted per request
 
 // What the buyer ticks on the last screen. All four, or the check is not complete.
@@ -176,6 +178,42 @@ export async function deleteCheck(s, id) {
   return !!rec;
 }
 
+/* ------------------------------------------------------------------ retention and usage */
+
+export function retentionDays(deps) {
+  const n = parseInt(deps && deps.retentionDays, 10);
+  return n >= 1 && n <= 3650 ? n : DEFAULT_RETENTION_DAYS;
+}
+
+// The moment a check and its evidence are due to be deleted: a set number of days after
+// it was completed or, if it never was, after it was cancelled or its link ran out.
+export function deleteAfter(rec, days) {
+  const from = rec.completedAt || rec.revokedAt || rec.expiresAt || rec.createdAt;
+  return new Date(Date.parse(from) + days * 86400000).toISOString();
+}
+
+// Deletes every check that is past its retention period. Returns how many went.
+export async function purgeExpired(deps) {
+  const { store: s, now } = deps;
+  const days = retentionDays(deps);
+  const stamp = now();
+  let removed = 0;
+  for (const key of await listKeys(s, CHECK_PREFIX)) {
+    const rec = await s.get(key, { type: "json" });
+    if (rec && stamp > deleteAfter(rec, days)) { await deleteCheck(s, rec.id); removed++; }
+  }
+  return removed;
+}
+
+// A running count for each month, kept apart from the checks so that it survives their
+// deletion. It holds numbers only, nothing about any buyer, and is what billing rests on.
+async function countUsage(s, stamp, field) {
+  const key = USAGE_PREFIX + stamp.slice(0, 7);
+  const tally = (await s.get(key, { type: "json", consistency: "strong" })) || { created: 0, completed: 0 };
+  tally[field] = (tally[field] || 0) + 1;
+  await s.setJSON(key, tally);
+}
+
 /* ------------------------------------------------------------------ staff side */
 
 async function loadCheck(s, id) {
@@ -216,10 +254,14 @@ async function staffAction(body, deps) {
     };
     await s.setJSON(CHECK_PREFIX + rec.id, rec);
     await s.setJSON(TOKEN_PREFIX + rec.token, { id: rec.id });
+    await countUsage(s, stamp, "created");
     return json(200, { ok: true, check: staffView(rec, stamp) });
   }
 
   if (action === "list") {
+    // Anything past its retention period is cleared on the way, in case the daily
+    // clear-out has not run yet.
+    await purgeExpired(deps);
     const keys = (await listKeys(s, CHECK_PREFIX)).slice(0, LIST_LIMIT);
     const rows = [];
     for (const key of keys) {
@@ -227,7 +269,17 @@ async function staffAction(body, deps) {
       if (rec) rows.push(summaryView(rec, now()));
     }
     rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-    return json(200, { ok: true, rows });
+    return json(200, { ok: true, rows, retentionDays: retentionDays(deps) });
+  }
+
+  if (action === "usage") {
+    const months = [];
+    for (const key of await listKeys(s, USAGE_PREFIX)) {
+      const tally = await s.get(key, { type: "json" });
+      if (tally) months.push({ month: key.slice(USAGE_PREFIX.length), created: tally.created || 0, completed: tally.completed || 0 });
+    }
+    months.sort((a, b) => (a.month < b.month ? 1 : -1));
+    return json(200, { ok: true, months, retentionDays: retentionDays(deps) });
   }
 
   // Evidence used to be kept in a different storage region. This reports what is left
@@ -406,6 +458,7 @@ async function buyerAction(body, request, context, deps) {
     rec.confirmed = { at: rec.completedAt };
     for (const k of CONFIRMATIONS) rec.confirmed[k] = true;
     await save();
+    await countUsage(s, rec.completedAt, "completed");
     return json(200, { ok: true, completed: true });
   }
 
@@ -414,9 +467,9 @@ async function buyerAction(body, request, context, deps) {
 
 /* ------------------------------------------------------------------ entry point */
 
-const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy"];
+const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy", "usage"];
 
-// deps: { store, secret, geocode, now, legacyStore? }
+// deps: { store, secret, geocode, now, retentionDays?, legacyStore? }
 export async function handle(request, context, deps) {
   if (!deps.secret) {
     return json(503, { ok: false, error: "This site has no KEYWITNESS_SHARED_SECRET set, so it refuses to answer." });
