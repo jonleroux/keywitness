@@ -331,7 +331,9 @@ test("a manager adds staff, who must replace their temporary password", async ()
   assert.match(added.out.temporary, /^[a-z2-9]{5}-[a-z2-9]{5}-[a-z2-9]{5}$/);
   assert.equal(added.out.user.mustChange, true);
 
-  const signedIn = await t.call({ action: "signin", email: "pat@example.com", password: added.out.temporary });
+  // Pasted with a stray space and line break, as happens when copying from a screen.
+  const signedIn = await t.call({ action: "signin", email: "pat@example.com", password: " " + added.out.temporary + "\n" });
+  assert.equal(signedIn.status, 200);
   const pat = t.as(signedIn.cookie);
   // Nothing opens until the temporary password has been replaced.
   const blocked = await pat({ action: "list" });
@@ -341,6 +343,8 @@ test("a manager adds staff, who must replace their temporary password", async ()
   assert.equal((await pat({ action: "change-password", current: added.out.temporary, next: added.out.temporary })).status, 400);
   assert.equal((await pat({ action: "change-password", current: added.out.temporary, next: "a much better password" })).status, 200);
   assert.equal((await pat({ action: "list" })).status, 200);
+  // A password someone chose is compared exactly: extra spaces do not pass.
+  assert.equal((await t.call({ action: "signin", email: "pat@example.com", password: " a much better password " })).status, 401);
 
   // Staff create and view checks under their own name, but cannot manage or delete.
   const check = (await pat(DEAL)).out.check;

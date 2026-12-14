@@ -382,7 +382,7 @@ function enter(user) {
 $("gateForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   typed = $("gatePw").value;
-  const out = await api({ action: "signin", email: $("gateEmail").value, password: typed });
+  const out = await api({ action: "signin", email: $("gateEmail").value.trim(), password: typed });
   if (!out.ok) { say($("gateMsg"), "error", out.error || "That did not work."); return; }
   say($("gateMsg"), "", "");
   enter(out.user);
@@ -447,7 +447,16 @@ function showTemporary(box, user, temporary) {
   box.innerHTML = "";
   const m = el("div", "msg ok");
   m.appendChild(el("div", "", "Temporary password for " + user.name + ":"));
-  m.appendChild(el("div", "temp", temporary));
+  const line = el("div");
+  line.appendChild(el("span", "temp", temporary));
+  const copy = el("button", "mini", "Copy");
+  copy.type = "button"; copy.style.marginLeft = "10px";
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(temporary); copy.textContent = "Copied"; }
+    catch (e) { copy.textContent = "Select and copy it by hand"; }
+  });
+  line.appendChild(copy);
+  m.appendChild(line);
   m.appendChild(el("div", "", "Pass it on privately. It is shown this once, and they must replace it when they sign in with " + user.email + "."));
   box.appendChild(m);
 }

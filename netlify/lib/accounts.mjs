@@ -53,6 +53,14 @@ export function passwordMatches(password, user) {
   return given.length === kept.length && timingSafeEqual(given, kept);
 }
 
+// A temporary password is copied and pasted from a screen, and a stray space or line break
+// often comes with it. So while one is waiting to be replaced, spaces around it are ignored.
+// A password someone chose for themselves is always compared exactly as typed.
+export function signInMatches(password, user) {
+  if (passwordMatches(password, user)) return true;
+  return !!(user && user.mustChange) && passwordMatches(String(password || "").trim(), user);
+}
+
 // Says what is wrong with a new password, or "" if it will do.
 export function passwordProblem(password, user) {
   const p = String(password || "");
@@ -271,7 +279,7 @@ export async function openAction(body, request, deps) {
     if (user.lockedUntil && stamp < user.lockedUntil) {
       return reply(423, { ok: false, error: "Too many wrong attempts. This account is locked for " + LOCK_MINUTES + " minutes." });
     }
-    if (user.disabledAt || !passwordMatches(body.password, user)) {
+    if (user.disabledAt || !signInMatches(body.password, user)) {
       await pause(300);
       if (!user.disabledAt) {
         user.failed = (user.failed || 0) + 1;
@@ -307,7 +315,7 @@ export async function accountAction(body, auth, deps) {
   const action = body.action;
 
   if (action === "change-password") {
-    if (!passwordMatches(body.current, me)) { await pause(300); return reply(401, { ok: false, error: "Your current password is not right." }); }
+    if (!signInMatches(body.current, me)) { await pause(300); return reply(401, { ok: false, error: "Your current password is not right." }); }
     const problem = passwordProblem(body.next, me);
     if (problem) return reply(400, { ok: false, error: problem });
     Object.assign(me, hashPassword(body.next), { mustChange: false });
