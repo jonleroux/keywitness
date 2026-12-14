@@ -1,4 +1,6 @@
 [build]
+  # Puts the client's branding in place, if the site names one. See brands/README.md.
+  command = "node scripts/apply-brand.mjs"
   publish = "app"
   functions = "netlify/functions"
 
