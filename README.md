@@ -58,8 +58,9 @@ buyers are never held alongside another's.
 
 1. Create a new site from this repository. The settings in `netlify.toml` are picked up
    automatically.
-2. Add an environment variable called `KEYWITNESS_SHARED_SECRET`. Its value is the staff
-   password. Without it the site refuses to answer.
+2. Add an environment variable called `KEYWITNESS_SHARED_SECRET`. Its value is the set up
+   key: it is typed once, to create the first manager, and opens nothing after that.
+   Without it the site refuses to answer.
 3. Deploy. Evidence is kept in Netlify Blobs, which needs no setting up.
    It is stored in Frankfurt (`eu-central-1`), set in `netlify/functions/collect.mjs`.
    Changing that region does not move existing evidence.
@@ -83,11 +84,20 @@ buyers are never held alongside another's.
   by the server at the moment recording starts.
 - **Links work once and last 48 hours.** A completed check is closed.
 - **Deleting a check deletes everything**: photographs, video, location and the record.
-  Nothing is purged automatically yet, so somebody has to decide how long checks are kept
-  and delete them. This is personal data of an obvious kind: a face, a voice, a location.
-- **The password is shared by all staff.** Names are typed at sign in and recorded against
-  each check, but they are not verified. Fine for a demonstration and a small team; a
-  lender will want individual sign in before using it in earnest.
+  Checks are also deleted automatically after the retention period described below.
+  This is personal data of an obvious kind: a face, a voice, a location.
+- **Everyone signs in as themselves**, with a work email and a password of their own
+  (12 characters or more, stored scrambled with scrypt, never readable). Five wrong
+  attempts lock an account for 15 minutes. A session lasts 12 hours, or 2 without activity,
+  and is held in a cookie that scripts on the page cannot read.
+- **Managers and staff.** Staff create and review checks. Managers also add and remove
+  people, reset passwords (a temporary one, shown once, that must be replaced at the next
+  sign in), delete checks and read the access record.
+- **The access record** notes who signed in, and who created, opened, downloaded, cancelled
+  or deleted each check. It holds the vehicle registration but never the buyer's name, and
+  is kept for a year.
+- **There is no second step at sign in** (such as a code from an authenticator app). A bank
+  is likely to ask for one.
 
 ## Testing
 

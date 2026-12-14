@@ -50,7 +50,7 @@ h1{font-size:22px;margin:0 0 2px;color:var(--primary)}
 .note{color:var(--muted);font-size:14px;margin:0 0 14px;max-width:70ch}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px}
 label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
-input[type=text],input[type=password]{width:100%;padding:10px 11px;font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
+input[type=text],input[type=password],input[type=email],select{width:100%;padding:10px 11px;font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
 input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 button{font:inherit;font-weight:600;padding:10px 16px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
 button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -95,7 +95,14 @@ tbody tr:hover{background:var(--tint)}
 @keyframes pulse{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.live i{animation:none}}
 .gate{position:fixed;inset:0;background:var(--primary);display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;padding:20px;z-index:10}
-.gate form{background:#fff;border-radius:10px;padding:28px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+.gate form{background:#fff;border-radius:10px;padding:28px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.gate form.hidden{display:none}
+.tabs{display:flex;gap:6px;max-width:1000px;margin:0 auto;padding:14px 20px 0;flex-wrap:wrap}
+.tabs button{border-radius:999px;padding:7px 15px;font-size:14px}
+.tabs button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.linkish{border:0;background:none;padding:0 4px;color:inherit;text-decoration:underline;font-weight:400;font-size:13px}
+td .mini{padding:5px 10px;font-size:13px;margin:2px 4px 2px 0}
+.temp{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;letter-spacing:.04em;background:#fff;border:1px dashed currentColor;border-radius:6px;padding:6px 10px;display:inline-block;margin:6px 0;user-select:all}
 .gate h1{text-align:center;font-size:20px}
 .gate p{margin:0;text-align:center;color:var(--muted);font-size:13px}
 .powered{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:rgba(255,255,255,.75);text-decoration:none}
@@ -108,14 +115,35 @@ footer .powered{color:var(--muted)}
 <body>
 
 <div class="gate" id="gate">
-  <form id="gateForm" autocomplete="off">
-    <h1 id="gateTitle"></h1>
-    <p>Staff sign in. Your name goes on every check you create.</p>
-    <input type="text" id="gateWho" placeholder="Your full name" aria-label="Your full name">
-    <input type="password" id="gatePw" placeholder="Staff password" aria-label="Staff password">
+  <form id="gateForm" class="hidden" autocomplete="on">
+    <h1 class="gateTitle"></h1>
+    <p>Staff sign in.</p>
+    <input type="email" id="gateEmail" placeholder="Work email" aria-label="Work email" autocomplete="username">
+    <input type="password" id="gatePw" placeholder="Password" aria-label="Password" autocomplete="current-password">
     <button class="primary" type="submit">Sign in</button>
-    <div id="gateMsg"></div>
+    <p>Forgotten your password? Ask a manager to reset it.</p>
   </form>
+
+  <form id="gateSetup" class="hidden" autocomplete="off">
+    <h1 class="gateTitle"></h1>
+    <p>This site has no accounts yet. Create the first manager, who can then add the rest of the team.</p>
+    <input type="password" id="suKey" placeholder="Set up key" aria-label="Set up key" autocomplete="off">
+    <input type="text" id="suName" placeholder="Your full name" aria-label="Your full name" autocomplete="name">
+    <input type="email" id="suEmail" placeholder="Work email" aria-label="Work email" autocomplete="username">
+    <input type="password" id="suPw" placeholder="Password, 12 characters or more" aria-label="Choose a password" autocomplete="new-password">
+    <input type="password" id="suPw2" placeholder="Type it again" aria-label="Type the password again" autocomplete="new-password">
+    <button class="primary" type="submit">Create manager account</button>
+  </form>
+
+  <form id="gateChange" class="hidden" autocomplete="off">
+    <h1 class="gateTitle"></h1>
+    <p>You signed in with a temporary password. Choose your own before going any further.</p>
+    <input type="password" id="chPw" placeholder="New password, 12 or more" aria-label="New password" autocomplete="new-password">
+    <input type="password" id="chPw2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password">
+    <button class="primary" type="submit">Save password</button>
+  </form>
+
+  <div id="gateMsg" style="width:100%;max-width:360px"></div>
   <a class="powered" href="https://orfe.ai" target="_blank" rel="noopener">Powered by <img src="assets/orfe-logo-inverse.png" alt="orfe.ai"></a>
 </div>
 
@@ -123,9 +151,15 @@ footer .powered{color:var(--muted)}
   <div class="bar">
     <span id="mark"></span>
     <span class="sub">Handover checks</span>
-    <span class="right"><span id="who"></span><button id="lock">Lock</button></span>
+    <span class="right"><span id="who"></span><button id="myPw" class="linkish">Change password</button><button id="lock">Sign out</button></span>
   </div>
 </header>
+
+<nav class="tabs hidden" id="tabs" aria-label="Sections">
+  <button id="tabChecks" class="on">Checks</button>
+  <button id="tabTeam">Team</button>
+  <button id="tabAudit">Access record</button>
+</nav>
 
 <main>
 
@@ -170,6 +204,56 @@ footer .powered{color:var(--muted)}
       <tbody id="usageBody"></tbody>
     </table>
     <div id="usageEmpty" class="empty hidden">Nothing counted yet.</div>
+  </div>
+</section>
+
+<section id="viewTeam" class="hidden">
+  <div class="panel">
+    <h2>Add someone</h2>
+    <p class="note">They get a temporary password, shown to you once. Pass it on privately. They must replace it the first time they sign in.</p>
+    <form id="addForm" autocomplete="off">
+      <div class="grid">
+        <div><label for="aName">Full name</label><input type="text" id="aName"></div>
+        <div><label for="aEmail">Work email</label><input type="email" id="aEmail"></div>
+        <div><label for="aRole">Role</label><select id="aRole"><option value="staff">Staff: creates and reviews checks</option><option value="manager">Manager: also manages the team</option></select></div>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="aAdd">Add to the team</button></div>
+    </form>
+    <div id="teamMsg"></div>
+  </div>
+  <div class="panel">
+    <h2>Team</h2>
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last signed in</th><th></th></tr></thead>
+      <tbody id="teamBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="viewAudit" class="hidden">
+  <div class="panel">
+    <h2>Access record</h2>
+    <p class="note">Who signed in, and who created, opened, downloaded or deleted each check. Kept for a year.</p>
+    <div class="row" style="margin-top:0"><label for="auMonth" style="margin:0">Month</label><select id="auMonth" style="width:auto"></select></div>
+    <table id="auTable" class="hidden" style="margin-top:14px">
+      <thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
+      <tbody id="auBody"></tbody>
+    </table>
+    <div id="auEmpty" class="empty hidden">Nothing recorded yet.</div>
+    <p class="note" id="auMore"></p>
+  </div>
+</section>
+
+<section id="viewPassword" class="hidden">
+  <div class="panel" style="max-width:420px">
+    <h2>Change your password</h2>
+    <form id="pwForm" autocomplete="off">
+      <div><label for="pwNow">Current password</label><input type="password" id="pwNow" autocomplete="current-password"></div>
+      <div style="margin-top:12px"><label for="pwNew">New password (12 characters or more)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
+      <div style="margin-top:12px"><label for="pwNew2">Type it again</label><input type="password" id="pwNew2" autocomplete="new-password"></div>
+      <div class="row"><button class="primary" type="submit">Save password</button></div>
+    </form>
+    <div id="pwMsg"></div>
   </div>
 </section>
 
@@ -219,7 +303,8 @@ footer .powered{color:var(--muted)}
 "use strict";
 const $ = (id) => document.getElementById(id);
 const B = window.BRAND || {};
-const PW_KEY = "keywitness.pw", WHO_KEY = "keywitness.who";
+let ME = null;           // the person signed in: { id, name, email, role }
+let typed = "";          // the password just typed, kept only long enough to replace a temporary one
 const LIVE = ["sent", "opened", "in progress"];
 let current = null;      // the check on screen
 let urls = [];           // object URLs to release when media is cleared
@@ -255,11 +340,14 @@ async function api(payload) {
   try {
     const res = await fetch("/api/collect", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-keywitness-secret": sessionStorage.getItem(PW_KEY) || "" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (res.status === 401) { lock("Your session has ended. Please sign in again."); return { ok: false, error: "" }; }
-    return await res.json();
+    const out = await res.json();
+    // Signed out, or a session that has run out: back to the sign in form.
+    if (res.status === 401 && out.signedOut) { gate("signin", "Your session has ended. Please sign in again."); return { ok: false, error: "" }; }
+    if (res.status === 403 && out.mustChange) { gate("change", ""); return { ok: false, error: "" }; }
+    return out;
   } catch (e) {
     return { ok: false, offline: true, error: "The server could not be reached. Check your connection and try again." };
   }
@@ -267,35 +355,200 @@ async function api(payload) {
 
 /* ---------------------------------------------------------------- signing in */
 
-function lock(message) {
-  sessionStorage.removeItem(PW_KEY);
+// Shows one of the three forms over the page: "signin", "setup" or "change".
+function gate(which, message) {
   stopPoll(); clearMedia();
   $("gate").classList.remove("hidden");
+  $("gateForm").classList.toggle("hidden", which !== "signin");
+  $("gateSetup").classList.toggle("hidden", which !== "setup");
+  $("gateChange").classList.toggle("hidden", which !== "change");
   $("gatePw").value = "";
   say($("gateMsg"), "error", message || "");
 }
 
-$("gateForm").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const who = $("gateWho").value.trim(), pw = $("gatePw").value;
-  if (who.split(/\s+/).length < 2) { say($("gateMsg"), "error", "Please enter your first and last name."); return; }
-  let out;
-  try {
-    const res = await fetch("/api/unlock", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
-    out = await res.json();
-  } catch (e) { out = { ok: false, error: "The server could not be reached." }; }
-  if (!out.ok) { say($("gateMsg"), "error", out.error || "That password is not right."); return; }
-  sessionStorage.setItem(PW_KEY, pw);
-  sessionStorage.setItem(WHO_KEY, who);
-  enter();
-});
-$("lock").addEventListener("click", () => lock(""));
-
-function enter() {
+function enter(user) {
+  ME = user;
+  // Keep what was typed only while a temporary password is waiting to be replaced.
+  if (user.mustChange) { gate("change", ""); return; }
+  typed = "";
   $("gate").classList.add("hidden");
-  $("who").textContent = sessionStorage.getItem(WHO_KEY) || "";
+  $("who").textContent = user.name;
+  const manager = user.role === "manager";
+  $("tabs").classList.toggle("hidden", !manager);
+  $("dDelete").classList.toggle("hidden", !manager);
   showList();
 }
+
+$("gateForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  typed = $("gatePw").value;
+  const out = await api({ action: "signin", email: $("gateEmail").value, password: typed });
+  if (!out.ok) { say($("gateMsg"), "error", out.error || "That did not work."); return; }
+  say($("gateMsg"), "", "");
+  enter(out.user);
+});
+
+$("gateSetup").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if ($("suPw").value !== $("suPw2").value) { say($("gateMsg"), "error", "The two passwords do not match."); return; }
+  const out = await api({ action: "setup", key: $("suKey").value, name: $("suName").value, email: $("suEmail").value, password: $("suPw").value });
+  if (!out.ok) { say($("gateMsg"), "error", out.error || "That did not work."); return; }
+  for (const id of ["suKey", "suPw", "suPw2"]) $(id).value = "";
+  say($("gateMsg"), "", "");
+  enter(out.user);
+});
+
+$("gateChange").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if ($("chPw").value !== $("chPw2").value) { say($("gateMsg"), "error", "The two passwords do not match."); return; }
+  if (!typed) { gate("signin", "Please sign in again with your temporary password."); return; }
+  const out = await api({ action: "change-password", current: typed, next: $("chPw").value });
+  if (!out.ok) { if (out.error) say($("gateMsg"), "error", out.error); return; }
+  $("chPw").value = $("chPw2").value = "";
+  say($("gateMsg"), "", "");
+  enter(out.user);
+});
+
+$("lock").addEventListener("click", async () => {
+  await api({ action: "signout" });
+  ME = null;
+  gate("signin", "");
+});
+
+/* ---------------------------------------------------------------- sections */
+
+const EXTRA = ["viewTeam", "viewAudit", "viewPassword"];
+function tab(id) {
+  for (const t of ["tabChecks", "tabTeam", "tabAudit"]) $(t).classList.toggle("on", t === id);
+}
+function hideExtra() { for (const v of EXTRA) $(v).classList.add("hidden"); tab("tabChecks"); }
+function showExtra(view, tabId) {
+  stopPoll(); clearMedia(); current = null;
+  for (const v of ["viewList", "viewDetail"].concat(EXTRA)) $(v).classList.toggle("hidden", v !== view);
+  tab(tabId);
+}
+$("tabChecks").addEventListener("click", () => showList());
+$("tabTeam").addEventListener("click", () => showTeam());
+$("tabAudit").addEventListener("click", () => showAudit(""));
+$("myPw").addEventListener("click", () => { showExtra("viewPassword", ""); say($("pwMsg"), "", ""); });
+
+$("pwForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if ($("pwNew").value !== $("pwNew2").value) { say($("pwMsg"), "error", "The two new passwords do not match."); return; }
+  const out = await api({ action: "change-password", current: $("pwNow").value, next: $("pwNew").value });
+  if (!out.ok) { if (out.error) say($("pwMsg"), "error", out.error); return; }
+  for (const id of ["pwNow", "pwNew", "pwNew2"]) $(id).value = "";
+  say($("pwMsg"), "ok", "Your password has been changed. Any other device you were signed in on has been signed out.");
+});
+
+/* ---------------------------------------------------------------- the team (managers) */
+
+function showTemporary(box, user, temporary) {
+  box.innerHTML = "";
+  const m = el("div", "msg ok");
+  m.appendChild(el("div", "", "Temporary password for " + user.name + ":"));
+  m.appendChild(el("div", "temp", temporary));
+  m.appendChild(el("div", "", "Pass it on privately. It is shown this once, and they must replace it when they sign in with " + user.email + "."));
+  box.appendChild(m);
+}
+
+async function showTeam() {
+  showExtra("viewTeam", "tabTeam");
+  const out = await api({ action: "users" });
+  if (!out.ok) { if (out.error) say($("teamMsg"), "error", out.error); return; }
+  const body = $("teamBody");
+  body.innerHTML = "";
+  for (const u of out.users) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", u.name + (u.id === ME.id ? " (you)" : "")));
+    tr.appendChild(el("td", "", u.email));
+    const role = el("td");
+    role.appendChild(chip(u.disabled ? ["bad", "Access removed"] : u.role === "manager" ? ["ok", "Manager"] : ["off", "Staff"]));
+    if (u.locked) role.appendChild(chip(["wait", "Locked"]));
+    if (u.mustChange && !u.disabled) role.appendChild(chip(["wait", "Temporary password"]));
+    tr.appendChild(role);
+    tr.appendChild(el("td", "", u.lastSignIn ? when(u.lastSignIn) : "Never"));
+    const act = el("td");
+    const button = (label, fn) => { const b = el("button", "mini", label); b.type = "button"; b.addEventListener("click", fn); act.appendChild(b); };
+    const change = async (payload) => {
+      const res = await api(Object.assign({ action: "user-update", id: u.id }, payload));
+      if (!res.ok) { if (res.error) say($("teamMsg"), "error", res.error); return; }
+      say($("teamMsg"), "", ""); showTeam();
+    };
+    button("Reset password", async () => {
+      if (!window.confirm("Give " + u.name + " a new temporary password? Their current one stops working straight away.")) return;
+      const res = await api({ action: "user-reset", id: u.id });
+      if (!res.ok) { if (res.error) say($("teamMsg"), "error", res.error); return; }
+      await showTeam(); showTemporary($("teamMsg"), res.user, res.temporary);
+    });
+    if (u.id !== ME.id) {
+      if (!u.disabled) button(u.role === "manager" ? "Make staff" : "Make manager", () => change({ role: u.role === "manager" ? "staff" : "manager" }));
+      button(u.disabled ? "Restore access" : "Remove access", () => {
+        if (u.disabled || window.confirm("Remove " + u.name + "'s access? They will be signed out and unable to sign in.")) change({ disabled: !u.disabled });
+      });
+    }
+    tr.appendChild(act);
+    body.appendChild(tr);
+  }
+}
+
+$("addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("aAdd").disabled = true;
+  const out = await api({ action: "user-add", name: $("aName").value, email: $("aEmail").value, role: $("aRole").value });
+  $("aAdd").disabled = false;
+  if (!out.ok) { if (out.error) say($("teamMsg"), "error", out.error); return; }
+  $("aName").value = $("aEmail").value = "";
+  await showTeam();
+  showTemporary($("teamMsg"), out.user, out.temporary);
+});
+
+/* ---------------------------------------------------------------- the access record (managers) */
+
+const DID = {
+  "site-set-up": "Set the site up",
+  "signed-in": "Signed in",
+  "signed-out": "Signed out",
+  "sign-in-failed": "Failed to sign in",
+  "account-locked": "Locked out after wrong passwords",
+  "password-changed": "Changed their password",
+  "password-reset": "Reset a password",
+  "user-added": "Added someone",
+  "user-changed": "Changed someone's access",
+  "check-created": "Created a check",
+  "check-viewed": "Opened a check",
+  "evidence-opened": "Opened the photos and video",
+  "record-downloaded": "Downloaded the PDF record",
+  "check-cancelled": "Switched a link off",
+  "check-deleted": "Deleted a check",
+  "retention-deleted": "Automatic deletion",
+  "old-storage-cleared": "Cleared the old storage",
+};
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+function monthName(m) { const p = m.split("-"); return MONTH_NAMES[parseInt(p[1], 10) - 1] + " " + p[0]; }
+
+async function showAudit(month) {
+  showExtra("viewAudit", "tabAudit");
+  const out = await api({ action: "audit", month });
+  if (!out.ok) return;
+  const pick = $("auMonth");
+  pick.innerHTML = "";
+  for (const m of out.months) { const o = el("option", "", monthName(m)); o.value = m; o.selected = m === out.month; pick.appendChild(o); }
+  const body = $("auBody");
+  body.innerHTML = "";
+  for (const line of out.lines) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", when(line.at)));
+    tr.appendChild(el("td", "", line.userId ? line.name : line.action === "sign-in-failed" ? "Unknown person" : "System"));
+    tr.appendChild(el("td", "", DID[line.action] || line.action));
+    tr.appendChild(el("td", "", line.detail || ""));
+    body.appendChild(tr);
+  }
+  $("auTable").classList.toggle("hidden", !out.lines.length);
+  $("auEmpty").classList.toggle("hidden", !!out.lines.length);
+  $("auMore").textContent = out.more ? "Showing the latest " + out.lines.length + " of " + (out.lines.length + out.more) + " lines for this month." : "";
+}
+$("auMonth").addEventListener("change", () => showAudit($("auMonth").value));
 
 /* ---------------------------------------------------------------- the list */
 
@@ -355,11 +608,12 @@ async function showUsage() {
 
 async function showList() {
   stopPoll(); clearMedia(); current = null;
+  hideExtra();
   $("viewDetail").classList.add("hidden");
   $("viewList").classList.remove("hidden");
   const out = await api({ action: "list" });
   if (!out.ok) { say($("listMsg"), "error", out.error); return; }
-  checkLegacy();
+  if (ME && ME.role === "manager") checkLegacy();
   showUsage();
   $("retentionNote").textContent = "Each check, with its photographs, video and location, is deleted automatically " +
     out.retentionDays + " days after it is completed.";
@@ -386,7 +640,7 @@ $("newForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   $("nCreate").disabled = true;
   const out = await api({
-    action: "create", by: sessionStorage.getItem(WHO_KEY) || "",
+    action: "create",
     buyerName: $("nBuyer").value, reg: $("nReg").value, dealerName: $("nDealer").value,
     dealerPostcode: $("nPostcode").value, reference: $("nRef").value,
     lenderName: B.demoLender ? $("nLender").value : "",
@@ -545,7 +799,7 @@ async function fetchBlob(key, meta) {
   for (let i = 0; i < meta.parts; i++) {
     const res = await fetch("/api/collect", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-keywitness-secret": sessionStorage.getItem(PW_KEY) || "" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "media", id: current.id, item: key, part: i }),
     });
     if (!res.ok) throw new Error("part " + (i + 1) + " of " + meta.parts + " could not be fetched");
@@ -642,7 +896,7 @@ async function buildRecord(k) {
   const pdf = new PDF();
   const logoBytes = await logoJpeg();
   const logo = logoBytes && pdf.addJpeg(logoBytes);
-  const L = 46, W = PAGE_W - 92, who = sessionStorage.getItem(WHO_KEY) || "";
+  const L = 46, W = PAGE_W - 92, who = ME ? ME.name : "";
   const lender = k.lenderName || B.company || "";
   let y = 0;
 
@@ -771,6 +1025,7 @@ $("dPdf").addEventListener("click", async () => {
     const a = el("a"); a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    api({ action: "downloaded", id: k.id });            // one line in the access record
   } catch (e) {
     say($("dPdfMsg"), "error", "The PDF could not be produced: " + e.message + ".");
   }
@@ -801,9 +1056,15 @@ $("dDelete").addEventListener("click", async () => {
 mark($("mark"));
 // On a demonstration site only: lets a demo be given in the name of whoever is watching.
 if (B.demoLender) $("nLenderBox").classList.remove("hidden");
-$("gateTitle").textContent = B.product || "KeyWitness";
-$("gateWho").value = sessionStorage.getItem(WHO_KEY) || "";
-if (sessionStorage.getItem(PW_KEY)) enter();
+for (const h of document.querySelectorAll(".gateTitle")) h.textContent = B.product || "KeyWitness";
+
+// Where do things stand: nobody set up yet, signed out, or already signed in?
+(async () => {
+  const out = await api({ action: "auth-state" });
+  if (out.ok && out.signedIn) enter(out.user);
+  else if (out.ok && out.setupNeeded) gate("setup", "");
+  else gate("signin", out.ok ? "" : out.error);
+})();
 </script>
 </body>
 </html>

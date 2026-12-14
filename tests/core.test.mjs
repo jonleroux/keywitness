@@ -25,7 +25,11 @@ function fakeStore() {
 }
 
 const SECRET = "s3cret";
-const DEAL = { action: "create", buyerName: "Jane Example", reg: "ab12 cde", dealerName: "Alton Motors", dealerPostcode: "gu341aa", by: "Sam Staff" };
+const DEAL = { action: "create", buyerName: "Jane Example", reg: "ab12 cde", dealerName: "Alton Motors", dealerPostcode: "gu341aa" };
+const MANAGER = { name: "Sam Staff", email: "sam@example.com", password: "correct horse battery" };
+
+// Keys that hold checks and counts, leaving out accounts, sessions and the access record.
+const dataKeys = (t) => [...t.store.m.keys()].filter((k) => !/^(user|session|audit)\//.test(k));
 
 function setup() {
   const store = fakeStore();
@@ -40,9 +44,28 @@ function setup() {
       method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers || {}),
       body: JSON.stringify(body),
     }), { geo: { city: "Alton", country: { name: "United Kingdom" } } }, deps);
-    return { status: res.status, out: res.headers.get("content-type").includes("json") ? await res.json() : await res.arrayBuffer() };
+    return {
+      status: res.status,
+      out: res.headers.get("content-type").includes("json") ? await res.json() : await res.arrayBuffer(),
+      cookie: (res.headers.get("set-cookie") || "").split(";")[0],
+    };
   };
-  const staff = (body) => call(body, { "x-keywitness-secret": SECRET });
+  // The first call sets the site up with a manager and signs them in. If the session has
+  // since run out (some tests move the clock on by weeks), it signs in again.
+  let cookie = "";
+  const signIn = async () => {
+    const first = !store.m.size || ![...store.m.keys()].some((k) => k.startsWith("user/"));
+    const res = await call(first ? Object.assign({ action: "setup", key: SECRET }, MANAGER)
+                                 : { action: "signin", email: MANAGER.email, password: MANAGER.password });
+    cookie = res.cookie;
+  };
+  const staff = async (body) => {
+    if (!cookie) await signIn();
+    let res = await call(body, { cookie });
+    if (res.status === 401 && res.out.signedOut) { await signIn(); res = await call(body, { cookie }); }
+    return res;
+  };
+  const as = (c) => (body) => call(body, { cookie: c });
   const upload = async (token, item, part, parts, bytes, type) => {
     const res = await handle(new Request("https://x/api/collect", {
       method: "POST",
@@ -52,7 +75,7 @@ function setup() {
     }), {}, deps);
     return { status: res.status, out: await res.json() };
   };
-  return { store, deps, call, staff, upload, tick: (ms) => { clock += ms; } };
+  return { store, deps, call, staff, as, upload, tick: (ms) => { clock += ms; } };
 }
 const tokenOf = (check) => check.path.split("#")[1];
 const ALL = { viewed: true, happy: true, proceed: true, authorise: true };
@@ -63,11 +86,13 @@ test("helpers", () => {
   assert.deepEqual([250, 251, 1001].map(locationVerdict), ["pass", "refer", "fail"]);
 });
 
-test("staff actions need the staff secret", async () => {
+test("staff actions need someone to be signed in", async () => {
   const t = setup();
-  for (const action of ["create", "list", "status", "revoke", "delete", "media"]) {
+  for (const action of ["create", "list", "status", "revoke", "delete", "media", "usage", "legacy", "downloaded", "users", "audit", "user-add"]) {
     assert.equal((await t.call(Object.assign({}, DEAL, { action }))).status, 401, action);
   }
+  // The old shared password, sent the old way, opens nothing.
+  assert.equal((await t.call(DEAL, { "x-keywitness-secret": SECRET })).status, 401);
 });
 
 test("creating a check validates what it is given", async () => {
@@ -162,7 +187,7 @@ test("a far-away phone fails, and deleting a check removes every trace", async (
   assert.equal((await t.staff({ action: "status", id: made.id })).out.check.location.verdict, "fail");
   await t.staff({ action: "delete", id: made.id });
   // Nothing about the buyer is left. Only the month's running count remains, which holds numbers alone.
-  assert.deepEqual([...t.store.m.keys()], ["usage/2026-12"]);
+  assert.deepEqual(dataKeys(t), ["usage/2026-12"]);
   assert.equal((await t.call({ action: "open", token })).status, 404);
 });
 
@@ -202,7 +227,7 @@ test("checks are deleted after the retention period, and the monthly count survi
 
   const first = (await t.staff(DEAL)).out.check;       // never completed
   const second = (await t.staff(DEAL)).out.check;
-  assert.equal(t.store.m.size, 5);                      // two checks, two tokens, one tally
+  assert.equal(dataKeys(t).length, 5);                  // two checks, two tokens, one tally
 
   // The link runs out after 48 hours; 29 days on from that, both are still there.
   t.tick(2 * DAY + 29 * DAY);
@@ -213,7 +238,7 @@ test("checks are deleted after the retention period, and the monthly count survi
   const list = await t.staff({ action: "list" });
   assert.equal(list.out.rows.length, 0);
   assert.equal(list.out.retentionDays, 30);
-  assert.deepEqual([...t.store.m.keys()], ["usage/2026-12"]);
+  assert.deepEqual(dataKeys(t), ["usage/2026-12"]);
   assert.equal((await t.staff({ action: "status", id: first.id })).status, 404);
   assert.equal((await t.staff({ action: "status", id: second.id })).status, 404);
 
@@ -227,4 +252,152 @@ test("checks are deleted after the retention period, and the monthly count survi
 test("the retention setting falls back to 30 days when it is missing or silly", () => {
   assert.deepEqual([undefined, "", "0", "abc", "90", "99999"].map((v) => retentionDays({ retentionDays: v })), [30, 30, 30, 30, 90, 30]);
   assert.equal(deleteAfter({ completedAt: "2026-12-10T10:00:00.000Z", expiresAt: "2026-12-09T00:00:00.000Z" }, 30), "2027-01-09T10:00:00.000Z");
+});
+
+/* ------------------------------------------------------------------ accounts */
+
+test("the first manager is set up once, with the set up key", async () => {
+  const t = setup();
+  assert.deepEqual((await t.call({ action: "auth-state" })).out, { ok: true, signedIn: false, setupNeeded: true });
+
+  const ask = (extra) => t.call(Object.assign({ action: "setup", key: SECRET }, MANAGER, extra));
+  assert.equal((await ask({ key: "wrong" })).status, 401);
+  assert.equal((await ask({ name: "Sam" })).status, 400);
+  assert.equal((await ask({ email: "not an email" })).status, 400);
+  assert.equal((await ask({ password: "short" })).status, 400);
+  assert.equal((await ask({ password: MANAGER.email })).status, 400);
+
+  const made = await ask();
+  assert.equal(made.status, 200);
+  assert.equal(made.out.user.role, "manager");
+  assert.match(made.cookie, /^kw_session=[A-Za-z0-9_-]{40,}$/);
+
+  // The password is not kept in a readable form, and nor is the session token.
+  const stored = [...t.store.m.entries()].map(([k, v]) => k + v).join(" ");
+  assert.ok(!stored.includes(MANAGER.password));
+  assert.ok(!stored.includes(made.cookie.split("=")[1]));
+
+  // A second go is refused, even with the key.
+  assert.equal((await ask({ email: "other@example.com" })).status, 409);
+
+  const state = await t.call({ action: "auth-state" }, { cookie: made.cookie });
+  assert.equal(state.out.user.email, MANAGER.email);
+  assert.equal(state.out.user.hash, undefined);
+});
+
+test("signing in, wrong passwords, lock out and signing out", async () => {
+  const t = setup();
+  await t.staff({ action: "list" });                    // sets the site up
+  const go = (password, email) => t.call({ action: "signin", email: email || MANAGER.email, password });
+
+  assert.equal((await go("wrong wrong wrong")).status, 401);
+  assert.equal((await go(MANAGER.password, "nobody@example.com")).status, 401);
+  const ok = await go(MANAGER.password, "  SAM@Example.com ");
+  assert.equal(ok.status, 200);
+  assert.equal((await t.as(ok.cookie)({ action: "list" })).status, 200);
+
+  // Signing out ends that session for good.
+  assert.equal((await t.as(ok.cookie)({ action: "signout" })).status, 200);
+  assert.equal((await t.as(ok.cookie)({ action: "list" })).status, 401);
+
+  // Five wrong attempts lock the account, even against the right password.
+  for (let i = 0; i < 5; i++) assert.equal((await go("wrong wrong wrong")).status, 401);
+  assert.equal((await go(MANAGER.password)).status, 423);
+  t.tick(16 * 60000);
+  assert.equal((await go(MANAGER.password)).status, 200);
+});
+
+test("a session ends after twelve hours, or two hours of nothing", async () => {
+  const t = setup();
+  await t.staff({ action: "list" });
+  const a = (await t.call({ action: "signin", email: MANAGER.email, password: MANAGER.password })).cookie;
+  t.tick(119 * 60000);
+  assert.equal((await t.as(a)({ action: "list" })).status, 200);
+  t.tick(121 * 60000);
+  assert.equal((await t.as(a)({ action: "list" })).status, 401);
+
+  const b = (await t.call({ action: "signin", email: MANAGER.email, password: MANAGER.password })).cookie;
+  for (let i = 0; i < 7; i++) { t.tick(100 * 60000); assert.equal((await t.as(b)({ action: "list" })).status, 200, "hour " + i); }
+  t.tick(100 * 60000);                                  // past twelve hours in all
+  assert.equal((await t.as(b)({ action: "list" })).status, 401);
+});
+
+test("a manager adds staff, who must replace their temporary password", async () => {
+  const t = setup();
+  assert.equal((await t.staff({ action: "user-add", name: "Pat", email: "pat@example.com" })).status, 400);
+  assert.equal((await t.staff({ action: "user-add", name: "Pat Person", email: MANAGER.email })).status, 409);
+  const added = await t.staff({ action: "user-add", name: "Pat Person", email: "pat@example.com", role: "staff" });
+  assert.equal(added.status, 200);
+  assert.match(added.out.temporary, /^[a-z2-9]{5}-[a-z2-9]{5}-[a-z2-9]{5}$/);
+  assert.equal(added.out.user.mustChange, true);
+
+  const signedIn = await t.call({ action: "signin", email: "pat@example.com", password: added.out.temporary });
+  const pat = t.as(signedIn.cookie);
+  // Nothing opens until the temporary password has been replaced.
+  const blocked = await pat({ action: "list" });
+  assert.deepEqual([blocked.status, blocked.out.mustChange], [403, true]);
+  assert.equal((await pat({ action: "change-password", current: "nope", next: "a much better password" })).status, 401);
+  assert.equal((await pat({ action: "change-password", current: added.out.temporary, next: "short" })).status, 400);
+  assert.equal((await pat({ action: "change-password", current: added.out.temporary, next: added.out.temporary })).status, 400);
+  assert.equal((await pat({ action: "change-password", current: added.out.temporary, next: "a much better password" })).status, 200);
+  assert.equal((await pat({ action: "list" })).status, 200);
+
+  // Staff create and view checks under their own name, but cannot manage or delete.
+  const check = (await pat(DEAL)).out.check;
+  assert.equal(check.createdBy, "Pat Person");
+  for (const body of [{ action: "users" }, { action: "audit" }, { action: "user-add", name: "X Y", email: "x@example.com" },
+                      { action: "delete", id: check.id }, { action: "legacy", clear: true }, { action: "user-reset", id: added.out.user.id }]) {
+    assert.equal((await pat(body)).status, 403, body.action);
+  }
+  assert.equal((await t.staff({ action: "delete", id: check.id })).status, 200);
+});
+
+test("a manager can reset, demote and remove access, but never the last manager", async () => {
+  const t = setup();
+  const pat = (await t.staff({ action: "user-add", name: "Pat Person", email: "pat@example.com", role: "manager" })).out;
+  const me = (await t.staff({ action: "users" })).out.users.find((u) => u.email === MANAGER.email);
+
+  // You cannot lock yourself out.
+  assert.equal((await t.staff({ action: "user-update", id: me.id, disabled: true })).status, 409);
+  assert.equal((await t.staff({ action: "user-update", id: me.id, role: "staff" })).status, 409);
+
+  const first = await t.call({ action: "signin", email: "pat@example.com", password: pat.temporary });
+  await t.as(first.cookie)({ action: "change-password", current: pat.temporary, next: "a much better password" });
+  assert.equal((await t.as(first.cookie)({ action: "users" })).status, 200);
+
+  // A reset signs them out everywhere and the old password stops working.
+  const reset = await t.staff({ action: "user-reset", id: pat.user.id });
+  assert.notEqual(reset.out.temporary, pat.temporary);
+  assert.equal((await t.as(first.cookie)({ action: "users" })).status, 401);
+  assert.equal((await t.call({ action: "signin", email: "pat@example.com", password: "a much better password" })).status, 401);
+  const again = await t.call({ action: "signin", email: "pat@example.com", password: reset.out.temporary });
+  assert.equal(again.status, 200);
+
+  // Removing access ends their session and refuses their password.
+  assert.equal((await t.staff({ action: "user-update", id: pat.user.id, disabled: true })).status, 200);
+  assert.equal((await t.as(again.cookie)({ action: "change-password", current: reset.out.temporary, next: "another good password" })).status, 401);
+  assert.equal((await t.call({ action: "signin", email: "pat@example.com", password: reset.out.temporary })).status, 401);
+
+  // With Pat gone there is one manager left, and that cannot be undone from here.
+  assert.equal((await t.staff({ action: "user-update", id: me.id, role: "staff" })).status, 409);
+});
+
+test("the access record says who did what, once each", async () => {
+  const t = setup();
+  const check = (await t.staff(DEAL)).out.check;
+  for (let i = 0; i < 5; i++) await t.staff({ action: "status", id: check.id });   // the page polls
+  await t.staff({ action: "downloaded", id: check.id });
+  await t.staff({ action: "revoke", id: check.id });
+  await t.staff({ action: "delete", id: check.id });
+  await t.call({ action: "signin", email: MANAGER.email, password: "wrong wrong wrong" });
+
+  const audit = (await t.staff({ action: "audit" })).out;
+  assert.equal(audit.month, "2026-12");
+  const seen = audit.lines.map((l) => l.action).sort();
+  assert.deepEqual(seen, ["check-cancelled", "check-created", "check-deleted", "check-viewed", "record-downloaded", "sign-in-failed", "site-set-up"]);
+  for (const line of audit.lines) assert.equal(line.name, "Sam Staff");
+  const viewed = audit.lines.find((l) => l.action === "check-viewed");
+  assert.deepEqual([viewed.checkId, viewed.detail], [check.id, "AB12 CDE"]);
+  // The record never holds the buyer's name.
+  assert.ok(!JSON.stringify(audit.lines).includes("Jane"));
 });

@@ -21,6 +21,7 @@
 // The store is passed in rather than imported so the tests can hand over a fake.
 
 import { randomBytes } from "node:crypto";
+import { OPEN_ACTIONS, ACCOUNT_ACTIONS, openAction, accountAction, whoIs, record, firstOpening } from "./accounts.mjs";
 
 export const CHECK_PREFIX = "check/";     // check/<id>                 the record
 export const TOKEN_PREFIX = "token/";     // token/<token>              { id }
@@ -202,6 +203,7 @@ export async function purgeExpired(deps) {
     const rec = await s.get(key, { type: "json" });
     if (rec && stamp > deleteAfter(rec, days)) { await deleteCheck(s, rec.id); removed++; }
   }
+  if (removed) await record(s, stamp, null, "retention-deleted", { detail: removed + (removed === 1 ? " check" : " checks") + " past " + days + " days" });
   return removed;
 }
 
@@ -221,9 +223,11 @@ async function loadCheck(s, id) {
   return s.get(CHECK_PREFIX + id, { type: "json", consistency: "strong" });
 }
 
-async function staffAction(body, deps) {
+async function staffAction(body, deps, auth) {
   const { store: s, now } = deps;
   const action = body.action;
+  const me = auth.user;
+  const managerOnly = () => json(403, { ok: false, error: "Only a manager can do that." });
 
   if (action === "create") {
     const buyerName = clean(body.buyerName, 80);
@@ -248,13 +252,14 @@ async function staffAction(body, deps) {
       buyerName, firstName: firstName(buyerName), reg, dealerName, target,
       lenderName: clean(body.lenderName, 80),
       createdAt: stamp,
-      createdBy: clean(body.by, 80),
+      createdBy: me.name,
       expiresAt: new Date(Date.parse(stamp) + LINK_HOURS * 3600000).toISOString(),
       items: {},
     };
     await s.setJSON(CHECK_PREFIX + rec.id, rec);
     await s.setJSON(TOKEN_PREFIX + rec.token, { id: rec.id });
     await countUsage(s, stamp, "created");
+    await record(s, stamp, me, "check-created", { checkId: rec.id, detail: rec.reg });
     return json(200, { ok: true, check: staffView(rec, stamp) });
   }
 
@@ -285,6 +290,7 @@ async function staffAction(body, deps) {
   // Evidence used to be kept in a different storage region. This reports what is left
   // there and, when asked, deletes it for good. It never touches the current store.
   if (action === "legacy") {
+    if (me.role !== "manager") return body.clear === true ? managerOnly() : json(200, { ok: true, checks: 0, remaining: 0 });
     const old = deps.legacyStore;
     if (!old) return json(200, { ok: true, checks: 0, remaining: 0 });
     const keys = await listKeys(old, "");
@@ -293,24 +299,41 @@ async function staffAction(body, deps) {
     }
     const batch = keys.slice(0, LEGACY_BATCH);
     for (const key of batch) await old.delete(key);
+    if (batch.length === keys.length) await record(s, now(), me, "old-storage-cleared");
     return json(200, { ok: true, removed: batch.length, remaining: keys.length - batch.length });
   }
 
   const rec = await loadCheck(s, body.id);
   if (!rec) return json(404, { ok: false, error: "That check could not be found." });
 
-  if (action === "status") return json(200, { ok: true, check: staffView(rec, now()) });
+  const about = { checkId: rec.id, detail: rec.reg };
+
+  // The page asks for this every few seconds while a check is open, so the access record
+  // gets one line the first time and then stays quiet for a while.
+  if (action === "status") {
+    if (await firstOpening(s, auth, rec.id, now())) await record(s, now(), me, "check-viewed", about);
+    return json(200, { ok: true, check: staffView(rec, now()) });
+  }
 
   if (action === "revoke") {
     if (!rec.completedAt && !rec.revokedAt) {
       rec.revokedAt = now();
       await s.setJSON(CHECK_PREFIX + rec.id, rec);
+      await record(s, rec.revokedAt, me, "check-cancelled", about);
     }
     return json(200, { ok: true, check: staffView(rec, now()) });
   }
 
   if (action === "delete") {
+    if (me.role !== "manager") return managerOnly();
     await deleteCheck(s, rec.id);
+    await record(s, now(), me, "check-deleted", about);
+    return json(200, { ok: true });
+  }
+
+  // The PDF record is made in the browser, which tells us when someone has saved one.
+  if (action === "downloaded") {
+    await record(s, now(), me, "record-downloaded", about);
     return json(200, { ok: true });
   }
 
@@ -321,6 +344,7 @@ async function staffAction(body, deps) {
     const part = parseInt(body.part, 10);
     const meta = rec.items && rec.items[item];
     if (!meta || !(part >= 0 && part < meta.parts)) return json(404, { ok: false, error: "That file is not there." });
+    if (await firstOpening(s, auth, "evidence:" + rec.id, now())) await record(s, now(), me, "evidence-opened", about);
     const bytes = await s.get(MEDIA_PREFIX + rec.id + "/" + item + "/" + part, { type: "arrayBuffer" });
     if (!bytes) return json(404, { ok: false, error: "That file is not there." });
     return new Response(bytes, { status: 200, headers: { "content-type": meta.type, "cache-control": "no-store" } });
@@ -467,7 +491,7 @@ async function buyerAction(body, request, context, deps) {
 
 /* ------------------------------------------------------------------ entry point */
 
-const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy", "usage"];
+const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy", "usage", "downloaded"];
 
 // deps: { store, secret, geocode, now, retentionDays?, legacyStore? }
 export async function handle(request, context, deps) {
@@ -484,13 +508,24 @@ export async function handle(request, context, deps) {
     try { body = await request.json(); } catch (e) {
       return json(400, { ok: false, error: "Expected a JSON body." });
     }
-    // Staff actions carry the staff secret. Buyer actions carry only their token. The
-    // two sets of action names do not overlap.
-    if (STAFF_ACTIONS.includes(body && body.action)) {
-      if (request.headers.get("x-keywitness-secret") !== deps.secret) {
-        return json(401, { ok: false, error: "Not authorised." });
+    const action = body && body.action;
+    // Signing in and the one-off first manager are open to anyone who reaches the page.
+    if (OPEN_ACTIONS.includes(action)) return await openAction(body, request, deps);
+
+    // Staff actions need someone to be signed in. Buyer actions carry only their token.
+    // The two sets of action names do not overlap.
+    if (STAFF_ACTIONS.includes(action) || ACCOUNT_ACTIONS.includes(action)) {
+      const auth = await whoIs(request, deps.store, deps.now());
+      if (!auth) return json(401, { ok: false, signedOut: true, error: "Please sign in." });
+      // A temporary password opens nothing until it has been replaced.
+      if (auth.user.mustChange && action !== "change-password") {
+        return json(403, { ok: false, mustChange: true, error: "Please choose a new password first." });
       }
-      return await staffAction(body, deps);
+      if (ACCOUNT_ACTIONS.includes(action)) {
+        const out = await accountAction(body, auth, deps);
+        return out || json(400, { ok: false, error: "Unknown action." });
+      }
+      return await staffAction(body, deps, auth);
     }
     return await buyerAction(body, request, context, deps);
   } catch (err) {
