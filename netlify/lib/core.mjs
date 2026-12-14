@@ -216,6 +216,17 @@ async function countUsage(s, stamp, field) {
   await s.setJSON(key, tally);
 }
 
+// Every month's count, newest first.
+export async function usageMonths(s) {
+  const months = [];
+  for (const key of await listKeys(s, USAGE_PREFIX)) {
+    const tally = await s.get(key, { type: "json" });
+    if (tally) months.push({ month: key.slice(USAGE_PREFIX.length), created: tally.created || 0, completed: tally.completed || 0 });
+  }
+  months.sort((x, y) => (x.month < y.month ? 1 : -1));
+  return months;
+}
+
 /* ------------------------------------------------------------------ staff side */
 
 async function loadCheck(s, id) {
@@ -278,13 +289,7 @@ async function staffAction(body, deps, auth) {
   }
 
   if (action === "usage") {
-    const months = [];
-    for (const key of await listKeys(s, USAGE_PREFIX)) {
-      const tally = await s.get(key, { type: "json" });
-      if (tally) months.push({ month: key.slice(USAGE_PREFIX.length), created: tally.created || 0, completed: tally.completed || 0 });
-    }
-    months.sort((a, b) => (a.month < b.month ? 1 : -1));
-    return json(200, { ok: true, months, retentionDays: retentionDays(deps) });
+    return json(200, { ok: true, months: await usageMonths(s), retentionDays: retentionDays(deps) });
   }
 
   // Evidence used to be kept in a different storage region. This reports what is left

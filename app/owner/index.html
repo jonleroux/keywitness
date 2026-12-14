@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>KeyWitness: owner summary</title>
+<!--
+  The owner's summary: how many checks each client completed in each month, for invoicing.
+
+  It shows numbers only. Each client's KeyWitness site reports its own monthly counts to
+  whoever holds the owner key, and this page lays them side by side. The key is typed on
+  each visit and kept only while the page is open: it is never saved in the browser.
+-->
+<script src="/brand.js"></script>
+<script>
+(function(){var b=window.BRAND||{},r=document.documentElement.style;
+[["--primary","primary"],["--accent","accent"],["--accent-text","accentText"],["--tint","tint"],["--bg","background"]]
+.forEach(function(p){if(b[p[1]]){r.setProperty(p[0],b[p[1]]);}});
+
+if(b.fontFamily&&b.fonts){var s=document.createElement("style");
+s.textContent=b.fonts.map(function(f){return '@font-face{font-family:"'+b.fontFamily+'";font-weight:'+f.weight+';font-style:normal;font-display:swap;src:url("'+f.src+'") format("woff2")}';}).join("");
+document.head.appendChild(s);r.setProperty("--font",'"'+b.fontFamily+'"');}
+if(b.favicon){var l=document.createElement("link");l.rel="icon";l.href=b.favicon;document.head.appendChild(l);}
+document.title=(b.product||"KeyWitness")+": owner summary";})();
+</script>
+<style>
+:root{--primary:#13233a;--accent:#fd5a19;--accent-text:#b5400d;--tint:#eef1f5;--bg:#f4f5f7;--ink:#1b2027;--muted:#5b6470;--line:#dde1e6;--ok:#1d5e3a;--okbg:#eef7f1;--warn:#8a6100;--warnbg:#fdf8ed;--bad:#a4262c;--badbg:#fdf3f3}
+*{box-sizing:border-box}
+html,body{margin:0}
+button,input{font-family:inherit}
+body{font-family:var(--font,system-ui),-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+.hidden{display:none!important}
+header{background:#fff;border-bottom:3px solid var(--accent)}
+.bar{max-width:1100px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:16px}
+.bar img{height:28px;width:auto;display:block}
+.wordmark{font-size:21px;font-weight:800;color:var(--primary)}
+.bar .sub{color:var(--muted);font-size:14px}
+.bar .right{margin-left:auto}
+main{max-width:1100px;margin:0 auto;padding:22px 20px 40px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin-bottom:18px}
+h2{font-size:14px;margin:0 0 6px;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
+.note{color:var(--muted);font-size:14px;margin:0 0 14px;max-width:72ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+input[type=text],input[type=password]{width:100%;padding:10px 11px;font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button{font:inherit;font-weight:600;padding:10px 16px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+button.mini{padding:5px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.msg{padding:11px 13px;border-radius:6px;font-size:14px;margin:12px 0 0;border-left:3px solid}
+.msg.error{background:var(--badbg);color:var(--bad)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+td.now,th.now{background:var(--tint);font-weight:700}
+tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
+td.down{color:var(--bad);text-align:left;white-space:normal}
+.sub2{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.gate{max-width:380px;margin:60px auto}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <span id="mark"></span>
+    <span class="sub">Owner summary</span>
+    <span class="right"><button id="lock" class="hidden">Lock</button></span>
+  </div>
+</header>
+
+<main>
+
+<section id="gate" class="panel gate">
+  <h2>Owner summary</h2>
+  <p class="note">Checks completed by each broker, month by month.</p>
+  <form id="gateForm" autocomplete="off">
+    <label for="key">Owner key</label>
+    <input type="password" id="key" autocomplete="off">
+    <div class="row"><button class="primary" type="submit">Open</button></div>
+  </form>
+  <div id="gateMsg"></div>
+</section>
+
+<section id="view" class="hidden">
+  <div class="panel">
+    <h2>Checks completed each month</h2>
+    <p class="note" id="asAt"></p>
+    <div class="scroll">
+      <table>
+        <thead id="head"></thead>
+        <tbody id="body"></tbody>
+        <tfoot id="foot"></tfoot>
+      </table>
+    </div>
+    <div class="row">
+      <button id="refresh">Refresh</button>
+      <button id="csv">Download every month as a spreadsheet file</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Add a broker</h2>
+    <p class="note">Each broker has a KeyWitness site of their own. Add its address here once it is set up with the same owner key as this one.</p>
+    <form id="addForm" autocomplete="off">
+      <div class="grid">
+        <div><label for="aName">Broker's name</label><input type="text" id="aName"></div>
+        <div><label for="aAddress">Address of their KeyWitness site</label><input type="text" id="aAddress" placeholder="broker-name.netlify.app"></div>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="aAdd">Add broker</button></div>
+    </form>
+    <div id="addMsg"></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const B = window.BRAND || {};
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const SHOWN = 6;         // months across the table, ending with the current one
+let KEY = "";            // the owner key, held only while this page is open
+let sites = [];
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function say(box, text) { box.innerHTML = ""; if (text) box.appendChild(el("div", "msg error", text)); }
+
+async function api(payload) {
+  try {
+    const res = await fetch("/api/owner", { method: "POST", headers: { "content-type": "application/json", "x-keywitness-owner": KEY }, body: JSON.stringify(payload) });
+    return await res.json();
+  } catch (e) { return { ok: false, error: "The server could not be reached." }; }
+}
+
+// The last few months as "2026-12" strings, oldest first.
+function recentMonths() {
+  const out = [], d = new Date();
+  for (let i = SHOWN - 1; i >= 0; i--) {
+    const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+    out.push(m.toISOString().slice(0, 7));
+  }
+  return out;
+}
+const label = (m) => MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);
+const done = (site, m) => { const row = (site.months || []).find((x) => x.month === m); return row ? row.completed : 0; };
+
+function draw() {
+  const months = recentMonths(), current = months[months.length - 1];
+  const head = el("tr");
+  head.appendChild(el("th", "", "Broker"));
+  for (const m of months) head.appendChild(el("th", m === current ? "now" : "", label(m)));
+  head.appendChild(el("th", "", "All time"));
+  head.appendChild(el("th", ""));
+  $("head").innerHTML = ""; $("head").appendChild(head);
+
+  const body = $("body"); body.innerHTML = "";
+  const totals = months.map(() => 0); let grand = 0;
+  for (const site of sites) {
+    const tr = el("tr");
+    const name = el("td", "", site.name);
+    name.appendChild(el("span", "sub2", site.own ? "This site" : site.address.replace("https://", "")));
+    if (site.ok && site.retentionDays) name.appendChild(el("span", "sub2", "Deletes after " + site.retentionDays + " days"));
+    tr.appendChild(name);
+    if (!site.ok) {
+      const td = el("td", "down", site.error || "Could not be reached."); td.colSpan = months.length + 1; tr.appendChild(td);
+    } else {
+      months.forEach((m, i) => { const n = done(site, m); totals[i] += n; tr.appendChild(el("td", m === current ? "now" : "", String(n))); });
+      const all = (site.months || []).reduce((sum, x) => sum + x.completed, 0); grand += all;
+      tr.appendChild(el("td", "", String(all)));
+    }
+    const act = el("td");
+    if (!site.own) {
+      const b = el("button", "mini", "Remove"); b.type = "button";
+      b.addEventListener("click", async () => {
+        if (!window.confirm("Take " + site.name + " off this list? Their site and its counts are not affected.")) return;
+        await api({ action: "site-remove", address: site.address }); load();
+      });
+      act.appendChild(b);
+    }
+    tr.appendChild(act);
+    body.appendChild(tr);
+  }
+  const foot = el("tr");
+  foot.appendChild(el("td", "", "Total"));
+  totals.forEach((n, i) => foot.appendChild(el("td", months[i] === current ? "now" : "", String(n))));
+  foot.appendChild(el("td", "", String(grand))); foot.appendChild(el("td", ""));
+  $("foot").innerHTML = ""; $("foot").appendChild(foot);
+  $("asAt").textContent = "Completed checks only, which is what you bill on. As at " +
+    new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) + ". The current month is still running.";
+}
+
+async function load() {
+  const out = await api({ action: "summary" });
+  if (!out.ok) { lock(out.error || "That did not work."); return false; }
+  sites = out.sites;
+  $("gate").classList.add("hidden"); $("view").classList.remove("hidden"); $("lock").classList.remove("hidden");
+  draw();
+  return true;
+}
+
+function lock(message) {
+  KEY = ""; sites = [];
+  $("view").classList.add("hidden"); $("lock").classList.add("hidden"); $("gate").classList.remove("hidden");
+  $("key").value = ""; say($("gateMsg"), message || "");
+}
+
+$("gateForm").addEventListener("submit", async (ev) => { ev.preventDefault(); KEY = $("key").value; say($("gateMsg"), ""); await load(); });
+$("lock").addEventListener("click", () => lock(""));
+$("refresh").addEventListener("click", load);
+
+$("addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("aAdd").disabled = true;
+  const out = await api({ action: "site-add", name: $("aName").value, address: $("aAddress").value });
+  $("aAdd").disabled = false;
+  if (!out.ok) { say($("addMsg"), out.error || "That did not work."); return; }
+  say($("addMsg"), ""); $("aName").value = $("aAddress").value = "";
+  load();
+});
+
+// One row for each broker and month, for a spreadsheet.
+$("csv").addEventListener("click", () => {
+  const quote = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = [["Broker", "Site", "Month", "Links created", "Checks completed"]];
+  for (const site of sites) if (site.ok) for (const m of site.months || []) rows.push([site.name, site.own ? "This site" : site.address, m.month, m.created, m.completed]);
+  const text = rows.map((r) => r.map(quote).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = el("a"); a.href = url; a.download = "KeyWitness checks by broker " + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+});
+
+(function () {
+  const host = $("mark");
+  if (B.logo) { const i = el("img"); i.src = B.logo; i.alt = B.product || ""; host.appendChild(i); }
+  else host.appendChild(el("span", "wordmark", B.product || "KeyWitness"));
+})();
+</script>
+</body>
+</html>

@@ -99,8 +99,20 @@ buyers are never held alongside another's.
 - **There is no second step at sign in** (such as a code from an authenticator app). A bank
   is likely to ask for one.
 
+## The owner summary
+
+`/owner/` shows how many checks each client completed in each month, for invoicing. It
+handles counts only: no check, no evidence and nothing about any buyer or member of staff.
+
+- It is off until the site has an environment variable called `KEYWITNESS_OWNER_KEY`. Choose
+  a long random value and set the same one on every client's site.
+- `KEYWITNESS_CLIENT_NAME` is the name this site goes by in the table.
+- One site is the owner's. On its `/owner/` page, add the address of each client's site.
+  That site then asks the others for their counts, using the owner key.
+- The key is typed on each visit and is never saved in the browser.
+
 ## Testing
 
-    node --test tests/core.test.mjs
+    node --test tests/core.test.mjs tests/owner.test.mjs
 
 The server logic runs against a fake store, with nothing touching the network.
