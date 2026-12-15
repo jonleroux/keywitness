@@ -90,6 +90,12 @@ buyers are never held alongside another's.
   (12 characters or more, stored scrambled with scrypt, never readable). Five wrong
   attempts lock an account for 15 minutes. A session lasts 12 hours, or 2 without activity,
   and is held in a cookie that scripts on the page cannot read.
+- **A forgotten password** is reset by its owner, through a link sent to their work email.
+  The link works once, runs out after 30 minutes and is kept only as a hash. The page gives
+  the same answer whether or not the address has an account. This needs an environment
+  variable called `RESEND_API_KEY` (a key from resend.com, where the orfe.ai domain is
+  verified). The email comes from info@orfe.ai and looks the same on every client's site.
+  Without the key the site sends nothing and the sign in page says to ask a manager.
 - **Managers and staff.** Staff create and review checks. Managers also add and remove
   people, reset passwords (a temporary one, shown once, that must be replaced at the next
   sign in), delete checks and read the access record.
