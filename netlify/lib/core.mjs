@@ -498,7 +498,7 @@ async function buyerAction(body, request, context, deps) {
 
 const STAFF_ACTIONS = ["create", "list", "status", "revoke", "delete", "media", "legacy", "usage", "downloaded"];
 
-// deps: { store, secret, geocode, now, retentionDays?, legacyStore? }
+// deps: { store, secret, geocode, now, retentionDays?, legacyStore?, sendMail? }
 export async function handle(request, context, deps) {
   if (!deps.secret) {
     return json(503, { ok: false, error: "This site has no KEYWITNESS_SHARED_SECRET set, so it refuses to answer." });
@@ -515,7 +515,7 @@ export async function handle(request, context, deps) {
     }
     const action = body && body.action;
     // Signing in and the one-off first manager are open to anyone who reaches the page.
-    if (OPEN_ACTIONS.includes(action)) return await openAction(body, request, deps);
+    if (OPEN_ACTIONS.includes(action)) return await openAction(body, request, deps, context);
 
     // Staff actions need someone to be signed in. Buyer actions carry only their token.
     // The two sets of action names do not overlap.

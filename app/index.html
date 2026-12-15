@@ -121,7 +121,24 @@ footer .powered{color:var(--muted)}
     <input type="email" id="gateEmail" placeholder="Work email" aria-label="Work email" autocomplete="username">
     <input type="password" id="gatePw" placeholder="Password" aria-label="Password" autocomplete="current-password">
     <button class="primary" type="submit">Sign in</button>
-    <p>Forgotten your password? Ask a manager to reset it.</p>
+    <p id="gateAsk">Forgotten your password? Ask a manager to reset it.</p>
+    <p id="gateForgot" class="hidden"><button type="button" class="linkish" id="toForgot">Forgotten your password?</button></p>
+  </form>
+
+  <form id="gateRequest" class="hidden" autocomplete="on">
+    <h1 class="gateTitle"></h1>
+    <p>Enter your work email and we will send you a link to choose a new password.</p>
+    <input type="email" id="rqEmail" placeholder="Work email" aria-label="Work email" autocomplete="username">
+    <button class="primary" type="submit" id="rqSend">Email me a link</button>
+    <p><button type="button" class="linkish" id="rqBack">Back to sign in</button></p>
+  </form>
+
+  <form id="gateReset" class="hidden" autocomplete="off">
+    <h1 class="gateTitle"></h1>
+    <p>Choose a new password for your account.</p>
+    <input type="password" id="rsPw" placeholder="New password, 12 or more" aria-label="New password" autocomplete="new-password">
+    <input type="password" id="rsPw2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password">
+    <button class="primary" type="submit">Save password</button>
   </form>
 
   <form id="gateSetup" class="hidden" autocomplete="off">
@@ -355,15 +372,24 @@ async function api(payload) {
 
 /* ---------------------------------------------------------------- signing in */
 
-// Shows one of the three forms over the page: "signin", "setup" or "change".
-function gate(which, message) {
+// Shows one of the forms over the page: "signin", "setup", "change", or the two for a
+// forgotten password: "request" (ask for a link) and "reset" (the link was opened).
+function gate(which, message, level) {
   stopPoll(); clearMedia();
   $("gate").classList.remove("hidden");
   $("gateForm").classList.toggle("hidden", which !== "signin");
   $("gateSetup").classList.toggle("hidden", which !== "setup");
   $("gateChange").classList.toggle("hidden", which !== "change");
+  $("gateRequest").classList.toggle("hidden", which !== "request");
+  $("gateReset").classList.toggle("hidden", which !== "reset");
   $("gatePw").value = "";
-  say($("gateMsg"), "error", message || "");
+  say($("gateMsg"), level || "error", message || "");
+}
+
+// The sign in form offers a link by email only where the site is able to send one.
+function offerReset(can) {
+  $("gateForgot").classList.toggle("hidden", !can);
+  $("gateAsk").classList.toggle("hidden", !!can);
 }
 
 function enter(user) {
@@ -405,6 +431,37 @@ $("gateChange").addEventListener("submit", async (ev) => {
   const out = await api({ action: "change-password", current: typed, next: $("chPw").value });
   if (!out.ok) { if (out.error) say($("gateMsg"), "error", out.error); return; }
   $("chPw").value = $("chPw2").value = "";
+  say($("gateMsg"), "", "");
+  enter(out.user);
+});
+
+/* ---------------------------------------------------------------- a forgotten password */
+
+let resetToken = "";     // from an emailed link, kept only until the new password is saved
+
+$("toForgot").addEventListener("click", () => { $("rqEmail").value = $("gateEmail").value; gate("request", ""); });
+$("rqBack").addEventListener("click", () => gate("signin", ""));
+
+$("gateRequest").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("rqSend").disabled = true;
+  const out = await api({ action: "reset-request", email: $("rqEmail").value.trim() });
+  $("rqSend").disabled = false;
+  if (!out.ok) { say($("gateMsg"), "error", out.error || "That did not work."); return; }
+  $("gateEmail").value = $("rqEmail").value.trim();
+  gate("signin", "If that address has an account, we have emailed it a link. It works for 30 minutes. Check your junk folder if it has not arrived.", "ok");
+});
+
+$("gateReset").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if ($("rsPw").value !== $("rsPw2").value) { say($("gateMsg"), "error", "The two passwords do not match."); return; }
+  const out = await api({ action: "reset-finish", token: resetToken, password: $("rsPw").value });
+  if (!out.ok) {
+    if (out.expired) { resetToken = ""; gate("request", out.error); }
+    else say($("gateMsg"), "error", out.error || "That did not work.");
+    return;
+  }
+  resetToken = ""; $("rsPw").value = $("rsPw2").value = "";
   say($("gateMsg"), "", "");
   enter(out.user);
 });
@@ -522,6 +579,8 @@ const DID = {
   "account-locked": "Locked out after wrong passwords",
   "password-changed": "Changed their password",
   "password-reset": "Reset a password",
+  "reset-link-sent": "Asked for a password link by email",
+  "password-reset-by-email": "Chose a new password from an emailed link",
   "user-added": "Added someone",
   "user-changed": "Changed someone's access",
   "check-created": "Created a check",
@@ -1069,7 +1128,13 @@ for (const h of document.querySelectorAll(".gateTitle")) h.textContent = B.produ
 
 // Where do things stand: nobody set up yet, signed out, or already signed in?
 (async () => {
+  // Arriving from an emailed password link. The token is taken out of the address bar at
+  // once, so it is not left in the browser's history.
+  const linked = /^#reset=([A-Za-z0-9_-]{40,50})$/.exec(location.hash);
+  if (linked) { resetToken = linked[1]; history.replaceState(null, "", location.pathname); }
   const out = await api({ action: "auth-state" });
+  offerReset(out.ok && out.resetByEmail);
+  if (linked) { if (out.ok && out.signedIn) await api({ action: "signout" }); gate("reset", ""); return; }
   if (out.ok && out.signedIn) enter(out.user);
   else if (out.ok && out.setupNeeded) gate("setup", "");
   else gate("signin", out.ok ? "" : out.error);

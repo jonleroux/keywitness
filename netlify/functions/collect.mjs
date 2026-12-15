@@ -3,6 +3,7 @@
 
 import { handle, geocodePostcode } from "../lib/core.mjs";
 import { openStore, openLegacyStore, retentionSetting } from "../lib/store.mjs";
+import { resendSender } from "../lib/mail.mjs";
 
 export default async (request, context) =>
   handle(request, context, {
@@ -11,6 +12,8 @@ export default async (request, context) =>
     retentionDays: retentionSetting(),
     secret: process.env.KEYWITNESS_SHARED_SECRET,
     geocode: geocodePostcode,
+    // Forgotten password emails. Without a key the site sends none and says so.
+    sendMail: resendSender(process.env.RESEND_API_KEY),
     now: () => new Date().toISOString(),
   });
 

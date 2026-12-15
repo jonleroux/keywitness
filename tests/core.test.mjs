@@ -258,7 +258,7 @@ test("the retention setting falls back to 30 days when it is missing or silly", 
 
 test("the first manager is set up once, with the set up key", async () => {
   const t = setup();
-  assert.deepEqual((await t.call({ action: "auth-state" })).out, { ok: true, signedIn: false, setupNeeded: true });
+  assert.deepEqual((await t.call({ action: "auth-state" })).out, { ok: true, signedIn: false, setupNeeded: true, resetByEmail: false });
 
   const ask = (extra) => t.call(Object.assign({ action: "setup", key: SECRET }, MANAGER, extra));
   assert.equal((await ask({ key: "wrong" })).status, 401);
@@ -404,4 +404,93 @@ test("the access record says who did what, once each", async () => {
   assert.deepEqual([viewed.checkId, viewed.detail], [check.id, "AB12 CDE"]);
   // The record never holds the buyer's name.
   assert.ok(!JSON.stringify(audit.lines).includes("Jane"));
+});
+
+test("a forgotten password is reset through a link sent by email", async () => {
+  const t = setup();
+  const sent = [];
+  t.deps.sendMail = async (mail) => { sent.push(mail); };
+  await t.staff({ action: "list" });                    // sets the site up
+  const old = (await t.call({ action: "signin", email: MANAGER.email, password: MANAGER.password })).cookie;
+  assert.equal((await t.call({ action: "auth-state" })).out.resetByEmail, true);
+
+  const ask = (email) => t.call({ action: "reset-request", email });
+  const finish = (token, password) => t.call({ action: "reset-finish", token, password });
+  const tokenIn = (mail) => mail.text.match(/#reset=([A-Za-z0-9_-]+)/)[1];
+
+  // An address with no account gets the same answer, and no email.
+  assert.equal((await ask("not an email")).status, 400);
+  assert.deepEqual((await ask("nobody@example.com")).out, { ok: true });
+  assert.equal(sent.length, 0);
+
+  assert.deepEqual((await ask(" SAM@example.com ")).out, { ok: true });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, MANAGER.email);
+  assert.match(sent[0].subject, /KeyWitness/);
+  assert.ok(sent[0].html.includes("https://x/#reset="));
+  const first = tokenIn(sent[0]);
+
+  // The link is not kept in a readable form.
+  assert.ok(![...t.store.m.values()].join(" ").includes(first));
+
+  // Asking again straight away sends nothing more. A little later, a new link replaces the old.
+  await ask(MANAGER.email);
+  assert.equal(sent.length, 1);
+  t.tick(3 * 60000);
+  await ask(MANAGER.email);
+  assert.equal(sent.length, 2);
+  const token = tokenIn(sent[1]);
+  assert.equal((await finish(first, "a brand new password")).status, 410);
+
+  assert.equal((await finish("x".repeat(43), "a brand new password")).status, 410);
+  assert.equal((await finish(token, "short")).status, 400);
+  assert.equal((await finish(token, MANAGER.password)).status, 400);      // not the one just used
+
+  const done = await finish(token, "a brand new password");
+  assert.equal(done.status, 200);
+  assert.equal((await t.as(done.cookie)({ action: "list" })).status, 200); // signed in
+  assert.equal((await t.as(old)({ action: "list" })).status, 401);         // other browsers are not
+  assert.equal((await finish(token, "yet another password")).status, 410); // works once
+  assert.equal((await t.call({ action: "signin", email: MANAGER.email, password: MANAGER.password })).status, 401);
+  assert.equal((await t.call({ action: "signin", email: MANAGER.email, password: "a brand new password" })).status, 200);
+
+  const audit = (await t.as(done.cookie)({ action: "audit" })).out.lines.map((l) => l.action);
+  assert.equal(audit.filter((a) => a === "reset-link-sent").length, 2);
+  assert.equal(audit.filter((a) => a === "password-reset-by-email").length, 1);
+});
+
+test("an emailed link runs out, unlocks a locked account, and is withdrawn by any other password change", async () => {
+  const t = setup();
+  const sent = [];
+  t.deps.sendMail = async (mail) => { sent.push(mail); };
+  await t.staff({ action: "list" });
+  const ask = () => t.call({ action: "reset-request", email: MANAGER.email });
+  const finish = (token, password) => t.call({ action: "reset-finish", token, password });
+  const latest = () => sent[sent.length - 1].text.match(/#reset=([A-Za-z0-9_-]+)/)[1];
+
+  await ask();
+  t.tick(31 * 60000);
+  assert.equal((await finish(latest(), "a brand new password")).status, 410);
+
+  // Changing the password in the ordinary way cancels a link still waiting.
+  await ask();
+  const waiting = latest();
+  assert.equal((await t.staff({ action: "change-password", current: MANAGER.password, next: "changed by hand 123" })).status, 200);
+  assert.equal((await finish(waiting, "a brand new password")).status, 410);
+
+  // A locked account can be rescued by its owner.
+  t.tick(3 * 60000);
+  for (let i = 0; i < 5; i++) await t.call({ action: "signin", email: MANAGER.email, password: "wrong wrong wrong" });
+  assert.equal((await t.call({ action: "signin", email: MANAGER.email, password: "changed by hand 123" })).status, 423);
+  await ask();
+  assert.equal((await finish(latest(), "a brand new password")).status, 200);
+  assert.equal((await t.call({ action: "signin", email: MANAGER.email, password: "a brand new password" })).status, 200);
+});
+
+test("without an email key the site says so, and a failed send still gives the same answer", async () => {
+  const t = setup();
+  await t.staff({ action: "list" });
+  assert.equal((await t.call({ action: "reset-request", email: MANAGER.email })).status, 503);
+  t.deps.sendMail = async () => { throw new Error("down"); };
+  assert.deepEqual((await t.call({ action: "reset-request", email: MANAGER.email })).out, { ok: true });
 });

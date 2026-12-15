@@ -11,6 +11,7 @@
 // cookie that scripts on the page cannot read; the store keeps only a hash of it.
 
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { resetEmail } from "./mail.mjs";
 
 export const USER_PREFIX = "user/";
 export const SESSION_PREFIX = "session/";
@@ -24,6 +25,8 @@ export const SESSION_HOURS = 12;        // signed out this long after signing in
 export const IDLE_MINUTES = 120;        // or after this long without doing anything
 export const AUDIT_DAYS = 365;          // the access record is kept this long
 export const AUDIT_LIMIT = 300;         // lines shown at once
+export const RESET_MINUTES = 30;        // an emailed password link runs out after this long
+export const RESET_GAP_MINUTES = 2;     // and a second one is not sent sooner than this
 
 export const ROLES = ["manager", "staff"];
 
@@ -233,20 +236,23 @@ function reply(status, body, cookie) {
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Withdraws any emailed password link still waiting to be used.
+const NO_RESET = { resetHash: "", resetExpires: "" };
+
 // Actions anyone may call: finding out where things stand, the one-off first manager,
 // signing in and signing out.
-export const OPEN_ACTIONS = ["auth-state", "setup", "signin", "signout"];
+export const OPEN_ACTIONS = ["auth-state", "setup", "signin", "signout", "reset-request", "reset-finish"];
 
-export async function openAction(body, request, deps) {
+export async function openAction(body, request, deps, context) {
   const { store: s, now } = deps;
   const stamp = now();
   const action = body.action;
 
   if (action === "auth-state") {
     const auth = await whoIs(request, s, stamp);
-    if (auth) return reply(200, { ok: true, signedIn: true, user: userView(auth.user, stamp) });
+    if (auth) return reply(200, { ok: true, signedIn: true, user: userView(auth.user, stamp), resetByEmail: !!deps.sendMail });
     const any = (await keys(s, USER_PREFIX)).length > 0;
-    return reply(200, { ok: true, signedIn: false, setupNeeded: !any });
+    return reply(200, { ok: true, signedIn: false, setupNeeded: !any, resetByEmail: !!deps.sendMail });
   }
 
   // The first manager. Allowed once, while there are no accounts at all, and only with
@@ -295,6 +301,48 @@ export async function openAction(body, request, deps) {
     return reply(200, { ok: true, user: userView(user, stamp) }, await startSession(s, user, stamp));
   }
 
+  // Forgotten password, first half: email a link to the address given, if it has an account.
+  // The answer is the same either way, so this cannot be used to find out who has one.
+  if (action === "reset-request") {
+    if (!deps.sendMail) return reply(503, { ok: false, error: "This site cannot send email yet. Ask a manager to reset your password." });
+    const email = cleanEmail(body.email);
+    if (!email) return reply(400, { ok: false, error: "Please enter a valid email address." });
+    const user = (await allUsers(s)).find((u) => u.email === email);
+    const recent = user && user.resetAskedAt && stamp < minutesOn(user.resetAskedAt, RESET_GAP_MINUTES);
+    if (user && !user.disabledAt && !recent) {
+      const token = randomBytes(32).toString("base64url");
+      Object.assign(user, { resetHash: sha(token), resetExpires: minutesOn(stamp, RESET_MINUTES), resetAskedAt: stamp });
+      await saveUser(s, user);
+      await record(s, stamp, user, "reset-link-sent");
+      // The token rides after the # so that it is never sent to, or logged by, a server.
+      const origin = new URL(request.url).origin;
+      const mail = resetEmail({ name: user.name, link: origin + "/#reset=" + token, site: new URL(origin).host, minutes: RESET_MINUTES });
+      const sending = deps.sendMail(Object.assign({ to: user.email }, mail)).catch((err) => console.error("reset email:", err && err.message));
+      // Sent after the answer where the host allows it, so the wait gives nothing away.
+      if (context && typeof context.waitUntil === "function") context.waitUntil(sending); else await sending;
+    }
+    await pause(300);
+    return reply(200, { ok: true });
+  }
+
+  // Second half: the link was opened and a new password chosen.
+  if (action === "reset-finish") {
+    const token = String(body.token || "");
+    const hash = /^[A-Za-z0-9_-]{40,50}$/.test(token) ? sha(token) : "";
+    const user = hash ? (await allUsers(s)).find((u) => u.resetHash === hash) : null;
+    if (!user || user.disabledAt || !user.resetExpires || stamp >= user.resetExpires) {
+      await pause(300);
+      return reply(410, { ok: false, expired: true, error: "That link has run out or has already been used. Ask for a new one." });
+    }
+    const problem = passwordProblem(body.password, user);
+    if (problem) return reply(400, { ok: false, error: problem });
+    Object.assign(user, hashPassword(body.password), { mustChange: false, failed: 0, lockedUntil: "", lastSignIn: stamp }, NO_RESET);
+    await saveUser(s, user);
+    await endSessionsOf(s, user.id, "");                // every browser has to sign in again
+    await record(s, stamp, user, "password-reset-by-email");
+    return reply(200, { ok: true, user: userView(user, stamp) }, await startSession(s, user, stamp));
+  }
+
   if (action === "signout") {
     const auth = await whoIs(request, s, stamp);
     if (auth) { await s.delete(auth.key); await record(s, stamp, auth.user, "signed-out"); }
@@ -318,7 +366,7 @@ export async function accountAction(body, auth, deps) {
     if (!signInMatches(body.current, me)) { await pause(300); return reply(401, { ok: false, error: "Your current password is not right." }); }
     const problem = passwordProblem(body.next, me);
     if (problem) return reply(400, { ok: false, error: problem });
-    Object.assign(me, hashPassword(body.next), { mustChange: false });
+    Object.assign(me, hashPassword(body.next), { mustChange: false }, NO_RESET);
     await saveUser(s, me);
     await endSessionsOf(s, me.id, auth.key);            // any other browser has to sign in again
     await record(s, stamp, me, "password-changed");
@@ -355,7 +403,7 @@ export async function accountAction(body, auth, deps) {
 
   if (action === "user-reset") {
     const temporary = temporaryPassword();
-    Object.assign(target, hashPassword(temporary), { mustChange: true, failed: 0, lockedUntil: "" });
+    Object.assign(target, hashPassword(temporary), { mustChange: true, failed: 0, lockedUntil: "" }, NO_RESET);
     await saveUser(s, target);
     await endSessionsOf(s, target.id, target.id === me.id ? auth.key : "");
     await record(s, stamp, me, "password-reset", { detail: target.name });
